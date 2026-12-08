@@ -14,19 +14,6 @@ class MainActivity : Activity() {
     private var selectedVideo: Uri? = null
     private lateinit var status: TextView
 
-    private val pickVideo = registerForActivityResult(
-        android.app.ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == RESULT_OK) {
-            selectedVideo = result.data?.data
-            status.text = if (selectedVideo != null) {
-                "Video selected. You can now share it."
-            } else {
-                "No video selected."
-            }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -55,7 +42,8 @@ class MainActivity : Activity() {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "video/*"
                 }
-                pickVideo.launch(intent)
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQUEST_PICK_VIDEO)
             }
         }
 
@@ -81,5 +69,22 @@ class MainActivity : Activity() {
         root.addView(choose)
         root.addView(share)
         setContentView(root)
+    }
+
+    @Deprecated("Deprecated in Android, retained for compatibility with this simple starter")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
+            selectedVideo = data?.data
+            status.text = if (selectedVideo != null) {
+                "Video selected. You can now share it."
+            } else {
+                "No video selected."
+            }
+        }
+    }
+
+    companion object {
+        private const val REQUEST_PICK_VIDEO = 1001
     }
 }
