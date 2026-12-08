@@ -125,15 +125,10 @@ class MainActivity : Activity() {
             text = "Share Exported Video"
             setOnClickListener { shareExportedVideo() }
         }
-        val photoStudio = Button(this).apply {
-            text = "Open Photo Studio"
-            setOnClickListener { startActivity(Intent(this@MainActivity, PhotoStudioActivity::class.java)) }
-        }
         root.addView(title)
         root.addView(photoStudio)
         root.addView(status)
         root.addView(preview)
-        root.addView(photoStudio)
         root.addView(choose)
         root.addView(trimTitle)
         root.addView(fields)
