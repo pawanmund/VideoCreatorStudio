@@ -63,6 +63,10 @@ class MainActivity : Activity() {
         preview = VideoView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 220)
         }
+        val photoStudio = Button(this).apply {
+            text = "Open AI Photo Studio"
+            setOnClickListener { startActivity(Intent(this@MainActivity, PhotoStudioActivity::class.java)) }
+        }
         val choose = Button(this).apply {
             text = "Choose Video"
             setOnClickListener {
@@ -129,6 +133,7 @@ class MainActivity : Activity() {
         root.addView(photoStudio)
         root.addView(status)
         root.addView(preview)
+        root.addView(photoStudio)
         root.addView(choose)
         root.addView(trimTitle)
         root.addView(fields)
