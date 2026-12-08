@@ -27,6 +27,7 @@ class PhotoStudioActivity : Activity() {
     private lateinit var saturation: SeekBar
     private lateinit var status: TextView
     private lateinit var sizeChoice: Spinner
+    private lateinit var filterChoice: Spinner
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +67,15 @@ class PhotoStudioActivity : Activity() {
         brightness = addSlider(page, "Brightness", 0, 200, 100)
         contrast = addSlider(page, "Contrast", 0, 200, 100)
         saturation = addSlider(page, "Saturation", 0, 200, 100)
+        val filterLabel = TextView(this).apply { text = "Photo filters"; textSize = 16f; setPadding(0, 10, 0, 4) }
+        filterChoice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@PhotoStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Original", "Warm", "Cool", "Vintage", "Black & White"))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { updatePreview() }
+            }
+        }
         val qualityLabel = TextView(this).apply { text = "Export size"; textSize = 16f; setPadding(0, 10, 0, 4) }
         sizeChoice = Spinner(this).apply {
             adapter = ArrayAdapter(this@PhotoStudioActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -148,6 +158,30 @@ class PhotoStudioActivity : Activity() {
             0f, 0f, 0f, 1f, 0f
         ))
         matrix.postConcat(c)
+        when (filterChoice.selectedItemPosition) {
+            1 -> matrix.postConcat(ColorMatrix(floatArrayOf(
+                1f, 0f, 0f, 0f, 18f,
+                0f, 1f, 0f, 0f, 5f,
+                0f, 0f, 1f, 0f, -12f,
+                0f, 0f, 0f, 1f, 0f
+            )))
+            2 -> matrix.postConcat(ColorMatrix(floatArrayOf(
+                1f, 0f, 0f, 0f, -12f,
+                0f, 1f, 0f, 0f, 4f,
+                0f, 0f, 1f, 0f, 18f,
+                0f, 0f, 0f, 1f, 0f
+            )))
+            3 -> {
+                matrix.setSaturation(saturationValue * 0.72f)
+                matrix.postConcat(ColorMatrix(floatArrayOf(
+                    0.393f, 0.769f, 0.189f, 0f, 0f,
+                    0.349f, 0.686f, 0.168f, 0f, 0f,
+                    0.272f, 0.534f, 0.131f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f
+                )))
+            }
+            4 -> matrix.setSaturation(0f)
+        }
         return ColorMatrixColorFilter(matrix)
     }
 
