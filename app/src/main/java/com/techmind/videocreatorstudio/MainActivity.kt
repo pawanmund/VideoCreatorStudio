@@ -7,14 +7,19 @@ import android.os.Bundle
 import android.os.Environment
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.VideoView
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.media3.common.Effects
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Presentation
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -22,6 +27,7 @@ import androidx.media3.transformer.Transformer
 import java.io.File
 import java.util.Locale
 
+@OptIn(UnstableApi::class)
 class MainActivity : Activity() {
     private var selectedVideo: Uri? = null
     private var exportedFile: File? = null
@@ -31,7 +37,10 @@ class MainActivity : Activity() {
     private lateinit var startInput: EditText
     private lateinit var endInput: EditText
     private lateinit var exportButton: Button
-    private var durationSeconds = 0L
+    private lateinit var resolutionSpinner: Spinner
+    private var durationMs = 0L
+    private var videoWidth = 0
+    private var videoHeight = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +55,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "Choose a video to preview and trim."
+            text = "Choose a video to preview, trim and export."
             textSize = 15f
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 16)
@@ -85,6 +94,24 @@ class MainActivity : Activity() {
         }
         fields.addView(startInput)
         fields.addView(endInput)
+
+        val qualityTitle = TextView(this).apply {
+            text = "Export resolution"
+            textSize = 17f
+            setPadding(0, 12, 0, 6)
+        }
+        resolutionSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Original resolution", "720p HD", "1080p Full HD", "4K (2160p) — upscale")
+            )
+        }
+        val qualityNote = TextView(this).apply {
+            text = "Upscaling to 4K increases output size; it cannot restore detail missing from the original video."
+            textSize = 12f
+            setPadding(0, 4, 0, 8)
+        }
         exportButton = Button(this).apply {
             text = "Export Trimmed Video"
             isEnabled = false
@@ -100,6 +127,9 @@ class MainActivity : Activity() {
         root.addView(choose)
         root.addView(trimTitle)
         root.addView(fields)
+        root.addView(qualityTitle)
+        root.addView(resolutionSpinner)
+        root.addView(qualityNote)
         root.addView(exportButton)
         root.addView(share)
         setContentView(root)
@@ -111,6 +141,7 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             selectedVideo = uri
+            exportedFile = null
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: SecurityException) { }
@@ -118,10 +149,12 @@ class MainActivity : Activity() {
             preview.setOnPreparedListener { player ->
                 player.isLooping = true
                 preview.start()
-                durationSeconds = player.duration.coerceAtLeast(0) / 1000L
-                endInput.setText(String.format(Locale.US, "%.1f", player.duration / 1000.0))
-                exportButton.isEnabled = player.duration > 0
-                status.text = "Video ready • ${durationSeconds}s"
+                durationMs = player.duration.toLong().coerceAtLeast(0L)
+                videoWidth = player.videoWidth
+                videoHeight = player.videoHeight
+                endInput.setText(String.format(Locale.US, "%.2f", durationMs / 1000.0))
+                exportButton.isEnabled = durationMs > 0L
+                status.text = "Video ready • " + String.format(Locale.US, "%.1f", durationMs / 1000.0) + " sec • " + videoWidth + "×" + videoHeight
             }
         }
     }
@@ -130,35 +163,52 @@ class MainActivity : Activity() {
         val uri = selectedVideo ?: return
         val startSeconds = startInput.text.toString().toDoubleOrNull()
         val endSeconds = endInput.text.toString().toDoubleOrNull()
-        if (startSeconds == null || endSeconds == null || startSeconds < 0 ||
-            endSeconds <= startSeconds || endSeconds > durationSeconds + 1) {
+        val totalSeconds = durationMs / 1000.0
+        if (startSeconds == null || endSeconds == null || startSeconds < 0.0 ||
+            endSeconds <= startSeconds || endSeconds > totalSeconds + 0.05) {
             Toast.makeText(this, "Enter a valid start and end time.", Toast.LENGTH_LONG).show()
             return
         }
+
         val outputDir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: cacheDir
         if (!outputDir.exists()) outputDir.mkdirs()
-        val output = File(outputDir, "VideoCreator_${System.currentTimeMillis()}.mp4")
+        val output = File(outputDir, "VideoCreator_" + System.currentTimeMillis() + ".mp4")
         val clipping = MediaItem.ClippingConfiguration.Builder()
-            .setStartPositionMs((startSeconds * 1000).toLong())
-            .setEndPositionMs((endSeconds * 1000).toLong())
+            .setStartPositionMs((startSeconds * 1000.0).toLong())
+            .setEndPositionMs((endSeconds * 1000.0).toLong())
             .build()
         val mediaItem = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
-        val editedItem = EditedMediaItem.Builder(mediaItem).build()
+
+        val selectedHeight = when (resolutionSpinner.selectedItemPosition) {
+            1 -> 720
+            2 -> 1080
+            3 -> 2160
+            else -> 0
+        }
+        val videoEffects = if (selectedHeight > 0 && videoWidth > 0 && videoHeight > 0) {
+            listOf(Presentation.createForHeight(selectedHeight))
+        } else {
+            emptyList()
+        }
+        val editedItem = EditedMediaItem.Builder(mediaItem)
+            .setEffects(Effects(emptyList(), videoEffects))
+            .build()
+
         exportButton.isEnabled = false
-        status.text = "Exporting video… Please keep the app open."
+        status.text = "Exporting video… Keep the app open. Large or 4K exports may take time."
         transformer = Transformer.Builder(this)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
                     runOnUiThread {
                         exportedFile = output
-                        status.text = "Export complete! You can share your trimmed video."
+                        status.text = "Export complete! Your video is ready to share."
                         exportButton.isEnabled = true
                         Toast.makeText(this@MainActivity, "Video exported successfully.", Toast.LENGTH_LONG).show()
                     }
                 }
                 override fun onError(composition: androidx.media3.transformer.Composition, exportResult: ExportResult, exportException: ExportException) {
                     runOnUiThread {
-                        status.text = "Export failed: ${exportException.message ?: "Unknown error"}"
+                        status.text = "Export failed: " + (exportException.message ?: "Unknown error")
                         exportButton.isEnabled = true
                     }
                 }
@@ -167,7 +217,7 @@ class MainActivity : Activity() {
         try {
             transformer?.start(editedItem, output.absolutePath)
         } catch (e: Exception) {
-            status.text = "Could not start export: ${e.message}"
+            status.text = "Could not start export: " + e.message
             exportButton.isEnabled = true
         }
     }
@@ -178,7 +228,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Export a trimmed video first.", Toast.LENGTH_SHORT).show()
             return
         }
-        val uri = FileProvider.getUriForFile(this, "$packageName.provider", file)
+        val uri = FileProvider.getUriForFile(this, packageName + ".provider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "video/mp4"
             putExtra(Intent.EXTRA_STREAM, uri)
