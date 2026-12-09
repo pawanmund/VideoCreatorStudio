@@ -34,12 +34,12 @@ class PhotoStudioActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20, 18, 20, 20)
-            setBackgroundColor(0xFF08090D.toInt())
+            setBackgroundColor(android.graphics.Color.parseColor("#08090D"))
         }
         val scroll = ScrollView(this)
         val title = TextView(this).apply {
             text = "PHOTO STUDIO • RAINBOW EDIT"
-            setTextColor(0xFFF6F3FA.toInt())
+            setTextColor(android.graphics.Color.parseColor("#F6F3FA"))
             textSize = 26f
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 12)
@@ -47,7 +47,7 @@ class PhotoStudioActivity : Activity() {
         preview = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 300)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(0xFF171922.toInt())
+            setBackgroundColor(android.graphics.Color.parseColor("#171922"))
             contentDescription = "Photo preview"
         }
         val pick = Button(this).apply {
@@ -69,7 +69,7 @@ class PhotoStudioActivity : Activity() {
         brightness = addSlider(page, "Brightness", 0, 200, 100)
         contrast = addSlider(page, "Contrast", 0, 200, 100)
         saturation = addSlider(page, "Saturation", 0, 200, 100)
-        val filterLabel = TextView(this).apply { text = "Photo filters"; textSize = 16f; setTextColor(0xFFF6F3FA.toInt()); setPadding(0, 10, 0, 4) }
+        val filterLabel = TextView(this).apply { text = "Photo filters"; textSize = 16f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")); setPadding(0, 10, 0, 4) }
         filterChoice = Spinner(this).apply {
             adapter = ArrayAdapter(this@PhotoStudioActivity, android.R.layout.simple_spinner_dropdown_item,
                 arrayOf("Original", "Warm", "Cool", "Vintage", "Black & White"))
@@ -78,7 +78,7 @@ class PhotoStudioActivity : Activity() {
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { updatePreview() }
             }
         }
-        val qualityLabel = TextView(this).apply { text = "Export size"; textSize = 16f; setTextColor(0xFFF6F3FA.toInt()); setPadding(0, 10, 0, 4) }
+        val qualityLabel = TextView(this).apply { text = "Export size"; textSize = 16f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")); setPadding(0, 10, 0, 4) }
         sizeChoice = Spinner(this).apply {
             adapter = ArrayAdapter(this@PhotoStudioActivity, android.R.layout.simple_spinner_dropdown_item,
                 arrayOf("Original size", "2K upscale", "4K upscale", "8K upscale"))
@@ -99,11 +99,11 @@ class PhotoStudioActivity : Activity() {
         page.addView(preview)
         page.addView(pick)
         page.addView(status)
-        page.addView(TextView(this).apply { text = "Brightness"; textSize = 14f; setTextColor(0xFFF6F3FA.toInt()) })
+        page.addView(TextView(this).apply { text = "Brightness"; textSize = 14f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")) })
         page.addView(brightness)
-        page.addView(TextView(this).apply { text = "Contrast"; textSize = 14f; setTextColor(0xFFF6F3FA.toInt()) })
+        page.addView(TextView(this).apply { text = "Contrast"; textSize = 14f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")) })
         page.addView(contrast)
-        page.addView(TextView(this).apply { text = "Saturation"; textSize = 14f; setTextColor(0xFFF6F3FA.toInt()) })
+        page.addView(TextView(this).apply { text = "Saturation"; textSize = 14f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")) })
         page.addView(saturation)
         page.addView(qualityLabel)
         page.addView(sizeChoice)
@@ -111,7 +111,7 @@ class PhotoStudioActivity : Activity() {
         page.addView(save)
         page.addView(share)
         scroll.addView(page)
-        scroll.setBackgroundColor(0xFF08090D.toInt())
+        scroll.setBackgroundColor(android.graphics.Color.parseColor("#08090D"))
         setContentView(scroll)
     }
 
