@@ -34,6 +34,8 @@ import java.util.Locale
 @OptIn(UnstableApi::class)
 class MainActivity : Activity() {
     private var selectedVideo: Uri? = null
+    private val selectedClips = mutableListOf<Uri>()
+    private lateinit var clipTrackContainer: LinearLayout
     private var exportedFile: File? = null
     private var transformer: Transformer? = null
     private lateinit var status: TextView
@@ -225,6 +227,15 @@ class MainActivity : Activity() {
             })
         }
         workspace.addView(timelineSeekBar)
+        workspace.addView(gap(6))
+        workspace.addView(label("VIDEO TRACK • MULTI-CLIP SELECTION", 10f, 0xFF20D9C2.toInt(), true))
+        clipTrackContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(0xFF1B2030.toInt(), 12)
+        }
+        clipTrackContainer.addView(label("No clips added yet", 11f, 0xFF9B9BAA.toInt()))
+        workspace.addView(clipTrackContainer)
         workspace.addView(gap(8))
         val quickToolsScroll = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -345,6 +356,30 @@ class MainActivity : Activity() {
     }
     private fun formatTime(ms: Long): String = String.format(Locale.US, "%02d:%02d", ms / 60000L, (ms / 1000L) % 60L)
 
+    private fun renderClipTracks() {
+        if (!::clipTrackContainer.isInitialized) return
+        clipTrackContainer.removeAllViews()
+        clipTrackContainer.addView(label("VIDEO • ${selectedClips.size} CLIP(S)", 10f, 0xFF20D9C2.toInt(), true))
+        val lane = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        selectedClips.forEachIndexed { index, uri ->
+            val tile = TextView(this).apply {
+                text = "CLIP ${index + 1}\n${uri.lastPathSegment?.takeLast(12) ?: "Video"}"
+                textSize = 10f; setTextColor(0xFFFFFFFF.toInt()); gravity = Gravity.CENTER
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = rounded(if (index == 0) 0xFF6547B8.toInt() else 0xFF315A79.toInt(), 9)
+                isClickable = true
+                setOnClickListener {
+                    selectedVideo = uri
+                    videoPlayer?.apply { setMediaItem(MediaItem.fromUri(uri)); prepare(); playWhenReady = true }
+                    status.text = "Previewing clip ${index + 1} of ${selectedClips.size}"
+                }
+            }
+            lane.addView(tile, LinearLayout.LayoutParams(dp(112), dp(58)).apply { marginEnd = dp(6) })
+        }
+        clipTrackContainer.addView(lane)
+        clipTrackContainer.addView(label("Tap a clip to preview it. Combined multi-clip export is still being developed.", 9f, 0xFF9B9BAA.toInt()))
+    }
+
     private fun showComing(feature: String) {
         Toast.makeText(this, "$feature is planned for a later development stage.", Toast.LENGTH_LONG).show()
     }
@@ -353,6 +388,7 @@ class MainActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "video/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         startActivityForResult(intent, REQUEST_PICK_VIDEO)
@@ -362,8 +398,17 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
+            val picked = mutableListOf<Uri>()
+            data?.clipData?.let { clips ->
+                for (i in 0 until clips.itemCount) picked.add(clips.getItemAt(i).uri)
+            }
+            if (picked.isEmpty()) data?.data?.let { picked.add(it) }
+            if (picked.isEmpty()) return
+            selectedClips.clear()
+            selectedClips.addAll(picked.distinct())
+            val uri = selectedClips.first()
             selectedVideo = uri
+            renderClipTracks()
             workspaceContainer.visibility = android.view.View.VISIBLE
             exportedFile = null
             try {
