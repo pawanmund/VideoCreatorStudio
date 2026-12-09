@@ -242,8 +242,8 @@ class PhotoStudioActivity : Activity() {
             canvas.drawBitmap(source, null, android.graphics.Rect(0, 0, outW, outH), paint)
             val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: cacheDir
             if (!dir.exists()) dir.mkdirs()
-            val file = File(dir, "PhotoStudio_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(file).use { output.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            val file = File(dir, "PhotoStudio_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { output.compress(Bitmap.CompressFormat.PNG, 100, it) }
             savedFile = file
             status.text = "Saved • ${outW} × ${outH}. Upscale changes dimensions; it is not AI detail recovery."
             Toast.makeText(this, "Photo saved successfully.", Toast.LENGTH_LONG).show()
@@ -314,7 +314,7 @@ class PhotoStudioActivity : Activity() {
         }
         val uri = FileProvider.getUriForFile(this, packageName + ".provider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
+            type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
