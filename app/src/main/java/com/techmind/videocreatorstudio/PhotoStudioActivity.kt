@@ -33,11 +33,13 @@ class PhotoStudioActivity : Activity() {
         super.onCreate(savedInstanceState)
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 20)\n            setBackgroundColor(0xFF08090D.toInt())
+            setPadding(20, 18, 20, 20)
+            setBackgroundColor(0xFF08090D.toInt())
         }
         val scroll = ScrollView(this)
         val title = TextView(this).apply {
-            text = "PHOTO STUDIO • RAINBOW EDIT"\n            setTextColor(0xFFF6F3FA.toInt())
+            text = "PHOTO STUDIO • RAINBOW EDIT"
+            setTextColor(0xFFF6F3FA.toInt())
             textSize = 26f
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 12)
@@ -109,7 +111,8 @@ class PhotoStudioActivity : Activity() {
         page.addView(save)
         page.addView(share)
         scroll.addView(page)
-        scroll.setBackgroundColor(0xFF08090D.toInt())\n        setContentView(scroll)
+        scroll.setBackgroundColor(0xFF08090D.toInt())
+        setContentView(scroll)
     }
 
     private fun addSlider(parent: LinearLayout, label: String, min: Int, max: Int, initial: Int): SeekBar {
