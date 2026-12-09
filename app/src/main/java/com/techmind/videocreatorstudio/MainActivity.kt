@@ -505,12 +505,41 @@ class MainActivity : Activity() {
         "OpenAI" -> "gpt-4.1-mini"
         "Claude" -> "claude-3-7-sonnet-latest"
         "Groq" -> "llama-3.3-70b-versatile"
+        "DeepSeek" -> "deepseek-chat"
+        "xAI Grok" -> "grok-3-mini"
+        "Mistral" -> "mistral-small-latest"
+        "Perplexity" -> "sonar"
+        "Qwen" -> "qwen-plus"
+        "Hugging Face" -> "meta-llama/Llama-3.3-70B-Instruct"
+        "Cohere" -> "command-a-03-2025"
+        "AI21" -> "jamba-1.6-mini"
+        "Azure AI" -> "YOUR-DEPLOYMENT-NAME"
+        "Amazon Bedrock" -> "YOUR-MODEL-ID"
+        "Stability AI" -> "stable-image-ultra"
+        "Black Forest Labs" -> "flux-1.1-pro"
+        "Runway" -> "gen4_turbo"
+        "Pika" -> "pika-2.2"
+        "Luma AI" -> "ray-2"
+        "ElevenLabs" -> "eleven_multilingual_v2"
         else -> "openai/gpt-4.1-mini"
+    }
+
+    private fun compatibleChatEndpoint(provider: String): String? = when (provider) {
+        "OpenAI" -> "https://api.openai.com/v1/chat/completions"
+        "Groq" -> "https://api.groq.com/openai/v1/chat/completions"
+        "OpenRouter" -> "https://openrouter.ai/api/v1/chat/completions"
+        "DeepSeek" -> "https://api.deepseek.com/chat/completions"
+        "xAI Grok" -> "https://api.x.ai/v1/chat/completions"
+        "Mistral" -> "https://api.mistral.ai/v1/chat/completions"
+        "Perplexity" -> "https://api.perplexity.ai/chat/completions"
+        "Qwen" -> "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
+        "Hugging Face" -> "https://router.huggingface.co/v1/chat/completions"
+        else -> null
     }
 
     private fun showTextAiProviderDialog(afterSave: (() -> Unit)? = null) {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
-        val providers = arrayOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter")
+        val providers = arrayOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter", "DeepSeek", "xAI Grok", "Mistral", "Perplexity", "Qwen", "Hugging Face", "Cohere", "AI21", "Azure AI", "Amazon Bedrock", "Stability AI", "Black Forest Labs", "Runway", "Pika", "Luma AI", "ElevenLabs")
         val provider = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, providers)
             setSelection(providers.indexOf(textAiProvider).coerceAtLeast(0))
@@ -533,7 +562,7 @@ class MainActivity : Activity() {
         }
         panel.addView(label("AI PROVIDER", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(provider)
         panel.addView(gap(8)); panel.addView(label("MODEL VERSION / MODEL ID", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(model)
-        panel.addView(label("Provider ke account par enabled koi bhi model ID yahan likh sakte hain. Default model auto-fill hota hai; purane/deprecated models provider par available na hon to nahi chalenge.", 11f, 0xFF9B9BAA.toInt()))
+        panel.addView(label("Text chat ke liye abhi Gemini, Claude aur OpenAI-compatible APIs (OpenAI, Groq, OpenRouter, DeepSeek, xAI, Mistral, Perplexity, Qwen, Hugging Face) ka connector diya gaya hai. Cohere, AI21, Azure, Bedrock aur image/video/voice providers ke dedicated adapters abhi baaki hain. Model ID account ke hisaab se badal sakta hai.", 11f, 0xFF9B9BAA.toInt()))
         panel.addView(gap(8)); panel.addView(label("API KEY", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(key)
         panel.addView(label("Key केवल ऐप की मौजूदा session memory में रहेगी। हर provider की अपनी API limits और charges हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
         android.app.AlertDialog.Builder(this).setTitle("Connect AI Provider").setView(panel)
@@ -557,6 +586,22 @@ class MainActivity : Activity() {
                     "Claude" -> "https://console.anthropic.com/settings/keys"
                     "Groq" -> "https://console.groq.com/keys"
                     "OpenRouter" -> "https://openrouter.ai/keys"
+                    "DeepSeek" -> "https://platform.deepseek.com/api_keys"
+                    "xAI Grok" -> "https://console.x.ai/"
+                    "Mistral" -> "https://console.mistral.ai/api-keys/"
+                    "Perplexity" -> "https://www.perplexity.ai/settings/api"
+                    "Qwen" -> "https://dashscope.console.aliyun.com/"
+                    "Hugging Face" -> "https://huggingface.co/settings/tokens"
+                    "Cohere" -> "https://dashboard.cohere.com/api-keys"
+                    "AI21" -> "https://studio.ai21.com/"
+                    "Azure AI" -> "https://ai.azure.com/"
+                    "Amazon Bedrock" -> "https://console.aws.amazon.com/bedrock/"
+                    "Stability AI" -> "https://platform.stability.ai/account/keys"
+                    "Black Forest Labs" -> "https://api.bfl.ai/"
+                    "Runway" -> "https://dev.runwayml.com/"
+                    "Pika" -> "https://pika.art/"
+                    "Luma AI" -> "https://lumalabs.ai/dream-machine"
+                    "ElevenLabs" -> "https://elevenlabs.io/app/settings/api-keys"
                     else -> "https://aistudio.google.com/apikey"
                 }
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -600,11 +645,8 @@ class MainActivity : Activity() {
                         org.json.JSONObject(raw).getJSONArray("content").getJSONObject(0).optString("text", "")
                     }
                     else -> {
-                        val base = when (provider) {
-                            "OpenAI" -> "https://api.openai.com/v1/chat/completions"
-                            "Groq" -> "https://api.groq.com/openai/v1/chat/completions"
-                            else -> "https://openrouter.ai/api/v1/chat/completions"
-                        }
+                        val base = compatibleChatEndpoint(provider)
+                            ?: throw Exception("$provider का dedicated API adapter अभी इस build में उपलब्ध नहीं है।")
                         val conn = (java.net.URL(base).openConnection() as java.net.HttpURLConnection).apply {
                             requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
                             setRequestProperty("Content-Type", "application/json"); setRequestProperty("Authorization", "Bearer $key")
