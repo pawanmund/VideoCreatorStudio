@@ -296,7 +296,8 @@ class MainActivity : Activity() {
             addView(label(title, 11f, 0xFF17243A.toInt(), true))
             addView(label(subtitle, 9f, 0xFF7B8798.toInt()))
         }
-\n    private fun actionChip(title: String, color: Int, params: LinearLayout.LayoutParams? = null, action: () -> Unit) = Button(this).apply {
+
+    private fun actionChip(title: String, color: Int, params: LinearLayout.LayoutParams? = null, action: () -> Unit) = Button(this).apply {
         text = title; isAllCaps = false; textSize = 14f; setTextColor(-1)
         background = rounded(color, 14); setPadding(dp(12), dp(5), dp(12), dp(5))
         layoutParams = params ?: LinearLayout.LayoutParams(-1, dp(50)); setOnClickListener { action() }
