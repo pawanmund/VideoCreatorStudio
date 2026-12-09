@@ -381,7 +381,7 @@ class MainActivity : Activity() {
         workspace.addView(gap(7))
         workspace.addView(actionChip("Share exported video", 0xFF344563.toInt()) { shareExportedVideo() })
         body.addView(workspace); body.addView(gap(18))
-        body.addView(label("Made for creators • TechMind Video Creator Studio", 11f, 0xFF9B9BAA.toInt()))
+        body.addView(label("Made for creators • TechMind AI", 11f, 0xFF9B9BAA.toInt()))
         scroll.addView(body)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(page)
