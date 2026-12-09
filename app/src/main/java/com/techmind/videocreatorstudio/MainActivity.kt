@@ -862,7 +862,7 @@ class MainActivity : Activity() {
                         val result = geminiVideoRequest(b64, mime, request)
                         runOnUiThread { output.text = result; dialog.getButton(-1).isEnabled = true }
                     } catch (e: Exception) {
-                        runOnUiThread { output.text = "Analysis failed: \${e.message ?: "Unknown error"}"; dialog.getButton(-1).isEnabled = true }
+                        runOnUiThread { output.text = "Analysis failed: ${e.message ?: "Unknown error"}"; dialog.getButton(-1).isEnabled = true }
                     }
                 }.start()
             }
@@ -1186,7 +1186,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                         val createCode = create.responseCode
                         val createText = (if (createCode in 200..299) create.inputStream else create.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                         create.disconnect()
-                        if (createCode !in 200..299) throw Exception("Runway API $createCode: \${createText.take(350)}")
+                        if (createCode !in 200..299) throw Exception("Runway API $createCode: ${createText.take(350)}")
                         val taskId = org.json.JSONObject(createText).optString("id")
                         if (taskId.isBlank() || taskId == "null") throw Exception("Runway did not return a task ID.")
                         var taskStatus = "PENDING"
@@ -1202,7 +1202,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                             val checkCode = check.responseCode
                             val checkText = (if (checkCode in 200..299) check.inputStream else check.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                             check.disconnect()
-                            if (checkCode !in 200..299) throw Exception("Task status $checkCode: \${checkText.take(250)}")
+                            if (checkCode !in 200..299) throw Exception("Task status $checkCode: ${checkText.take(250)}")
                             val task = org.json.JSONObject(checkText)
                             taskStatus = task.optString("status", "UNKNOWN").uppercase(Locale.US)
                             if (taskStatus == "SUCCEEDED") {
@@ -1219,10 +1219,10 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                         }
                         if (taskStatus != "SUCCEEDED" || videoUrl.isBlank()) throw Exception(if (taskStatus == "FAILED") taskError else "Task is still processing or returned no video URL: $taskId")
                         val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
-                        val outputFile = File(dir, "Runway_\${System.currentTimeMillis()}.mp4")
+                        val outputFile = File(dir, "Runway_${System.currentTimeMillis()}.mp4")
                         java.net.URL(videoUrl).openStream().use { input -> outputFile.outputStream().use { output -> input.copyTo(output) } }
                         runOnUiThread {
-                            Toast.makeText(this, "AI video saved: \${outputFile.name}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "AI video saved: ${outputFile.name}", Toast.LENGTH_LONG).show()
                             val uri = FileProvider.getUriForFile(this, packageName + ".provider", outputFile)
                             val share = Intent(Intent.ACTION_SEND).apply { type = "video/mp4"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                             startActivity(Intent.createChooser(share, "Share AI video"))
@@ -1231,7 +1231,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                     } catch (e: Exception) {
                         runOnUiThread {
                             dialog.getButton(-1).isEnabled = true
-                            Toast.makeText(this, "Runway failed: \${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Runway failed: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
                         }
                     }
                 }.start()
@@ -1287,7 +1287,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                         val code = create.responseCode
                         val response = (if (code in 200..299) create.inputStream else create.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                         create.disconnect()
-                        if (code !in 200..299) throw Exception("Runway API $code: \${response.take(350)}")
+                        if (code !in 200..299) throw Exception("Runway API $code: ${response.take(350)}")
                         val taskId = org.json.JSONObject(response).optString("id")
                         if (taskId.isBlank() || taskId == "null") throw Exception("Runway did not return a task ID.")
                         var state = "PENDING"; var audioUrl = ""; var failure = ""
@@ -1300,7 +1300,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                             val statusCode = check.responseCode
                             val statusText = (if (statusCode in 200..299) check.inputStream else check.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                             check.disconnect()
-                            if (statusCode !in 200..299) throw Exception("Task status $statusCode: \${statusText.take(250)}")
+                            if (statusCode !in 200..299) throw Exception("Task status $statusCode: ${statusText.take(250)}")
                             val task = org.json.JSONObject(statusText)
                             state = task.optString("status", "UNKNOWN").uppercase(Locale.US)
                             if (state == "SUCCEEDED") {
@@ -1313,17 +1313,17 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                         }
                         if (state != "SUCCEEDED" || audioUrl.isBlank()) throw Exception(if (state == "FAILED") failure else "Music task is still processing or returned no audio URL: $taskId")
                         val dir = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "TechMindAI").apply { mkdirs() }
-                        val file = File(dir, "Runway_Music_\${System.currentTimeMillis()}.mp3")
+                        val file = File(dir, "Runway_Music_${System.currentTimeMillis()}.mp3")
                         java.net.URL(audioUrl).openStream().use { input -> file.outputStream().use { output -> input.copyTo(output) } }
                         runOnUiThread {
-                            Toast.makeText(this, "Music saved: \${file.name}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Music saved: ${file.name}", Toast.LENGTH_LONG).show()
                             val uri = FileProvider.getUriForFile(this, packageName + ".provider", file)
                             val share = Intent(Intent.ACTION_SEND).apply { type = "audio/mpeg"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                             startActivity(Intent.createChooser(share, "Share AI music"))
                             dialog.dismiss()
                         }
                     } catch (e: Exception) {
-                        runOnUiThread { dialog.getButton(-1).isEnabled = true; Toast.makeText(this, "Music generation failed: \${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show() }
+                        runOnUiThread { dialog.getButton(-1).isEnabled = true; Toast.makeText(this, "Music generation failed: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show() }
                     }
                 }.start()
             }
