@@ -1075,8 +1075,8 @@ class MainActivity : Activity() {
             .build()
         val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(dubbedAudio)))
             .build()
-        val videoSequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(videoItem))
-        val narrationSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem))
+        val videoSequence = EditedMediaItemSequence.Builder(listOf(videoItem)).build()
+        val narrationSequence = EditedMediaItemSequence.Builder(listOf(audioItem)).build()
         val composition = androidx.media3.transformer.Composition.Builder(videoSequence, narrationSequence).build()
         statusText.text = "Exporting dubbed video… Original audio is replaced by the translated voice."
         val exportTransformer = Transformer.Builder(this)
