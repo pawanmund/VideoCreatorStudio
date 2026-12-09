@@ -411,7 +411,7 @@ class MainActivity : Activity() {
             "Storyboard & Shot List", "Thumbnail Design Guide", "Auto Caption Workflow",
             "Photo Enhancement", "Background Removal", "Image-to-Video",
             "AI Voice-over", "Noise Cleanup", "Music & Beat Ideas",
-            "Long Video to Shorts", "Video Summary", "Translation & Dub", "Generate AI Image • Stability", "AI Voice • ElevenLabs"
+            "Long Video to Shorts", "Video Summary", "Translation & Dub", "Generate AI Image • Stability", "AI Voice • ElevenLabs", "Runway AI Video Generator"
         )
         android.app.AlertDialog.Builder(this)
             .setTitle("✦ AI CREATOR STUDIO")
@@ -433,6 +433,7 @@ class MainActivity : Activity() {
                 }
                 if (index == 15) { showStabilityImageDialog(); return@setItems }
                 if (index == 16) { showElevenLabsDialog(); return@setItems }
+                if (index == 17) { showRunwayVideoDialog(); return@setItems }
                 val localHelp = when (index) {
                     0 -> "Write a short-video script with a hook, scene sequence and ending. AI service connection is required for automatic generation."
                     1 -> "Create caption and hashtag ideas for Facebook Reels and YouTube Shorts. AI service connection is required for automatic suggestions."
@@ -1077,6 +1078,108 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                             dialog.dismiss()
                         }
                     }catch(e:Exception){runOnUiThread{dialog.getButton(-1).isEnabled=true;Toast.makeText(this,"Voice generation failed: "+(e.message ?: "Error"),Toast.LENGTH_LONG).show()}}
+                }.start()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showRunwayVideoDialog() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+        val prompt = EditText(this).apply {
+            hint = "Describe your video (up to 1000 characters)"; setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF9AA5BE.toInt()); minLines = 3; maxLines = 5
+            background = rounded(0xFF20283A.toInt(), 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val key = EditText(this).apply {
+            hint = "Runway API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true); setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF9AA5BE.toInt())
+            background = rounded(0xFF20283A.toInt(), 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val model = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("gen4.5", "seedance2_5", "seedance2_5_fast"))
+        }
+        val ratio = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("720:1280 • Portrait 9:16", "1280:720 • Landscape 16:9"))
+        }
+        panel.addView(label("TEXT TO VIDEO • RUNWAY", 12f, 0xFFFF4FA3.toInt(), true))
+        panel.addView(gap(8)); panel.addView(prompt); panel.addView(gap(10))
+        panel.addView(label("MODEL", 10f, 0xFF9EABC9.toInt(), true)); panel.addView(model)
+        panel.addView(gap(8)); panel.addView(label("FORMAT", 10f, 0xFF9EABC9.toInt(), true)); panel.addView(ratio)
+        panel.addView(gap(8)); panel.addView(key); panel.addView(gap(8))
+        panel.addView(label("Generation may use paid credits. Your API key is used for this request only.", 10f, 0xFFB8AFC8.toInt()))
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Runway AI Video").setView(panel).setNegativeButton("Cancel", null).setPositiveButton("Generate", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                val text = prompt.text.toString().trim()
+                val secret = key.text.toString().trim()
+                if (text.isBlank() || text.length > 1000) { prompt.error = "Enter 1–1000 characters"; return@setOnClickListener }
+                if (secret.isBlank()) { key.error = "Runway API key required"; return@setOnClickListener }
+                val selectedModel = model.selectedItem.toString()
+                val selectedRatio = if (ratio.selectedItemPosition == 0) "720:1280" else "1280:720"
+                dialog.getButton(-1).isEnabled = false
+                Toast.makeText(this, "Runway generation started; it may take several minutes.", Toast.LENGTH_LONG).show()
+                Thread {
+                    try {
+                        val body = org.json.JSONObject().put("model", selectedModel).put("promptText", text).put("ratio", selectedRatio).put("duration", 5)
+                        val create = (java.net.URL("https://api.dev.runwayml.com/v1/text_to_video").openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"; connectTimeout = 30000; readTimeout = 60000; doOutput = true
+                            setRequestProperty("Authorization", "Bearer $secret")
+                            setRequestProperty("X-Runway-Version", "2024-11-06")
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                        create.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                        val createCode = create.responseCode
+                        val createText = (if (createCode in 200..299) create.inputStream else create.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        create.disconnect()
+                        if (createCode !in 200..299) throw Exception("Runway API $createCode: \${createText.take(350)}")
+                        val taskId = org.json.JSONObject(createText).optString("id")
+                        if (taskId.isBlank() || taskId == "null") throw Exception("Runway did not return a task ID.")
+                        var taskStatus = "PENDING"
+                        var videoUrl = ""
+                        var taskError = ""
+                        for (attempt in 0 until 120) {
+                            Thread.sleep(5000L)
+                            val check = (java.net.URL("https://api.dev.runwayml.com/v1/tasks/$taskId").openConnection() as java.net.HttpURLConnection).apply {
+                                requestMethod = "GET"; connectTimeout = 20000; readTimeout = 30000
+                                setRequestProperty("Authorization", "Bearer $secret")
+                                setRequestProperty("X-Runway-Version", "2024-11-06")
+                            }
+                            val checkCode = check.responseCode
+                            val checkText = (if (checkCode in 200..299) check.inputStream else check.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            check.disconnect()
+                            if (checkCode !in 200..299) throw Exception("Task status $checkCode: \${checkText.take(250)}")
+                            val task = org.json.JSONObject(checkText)
+                            taskStatus = task.optString("status", "UNKNOWN").uppercase(Locale.US)
+                            if (taskStatus == "SUCCEEDED") {
+                                val outputs = task.optJSONArray("output")
+                                if (outputs != null && outputs.length() > 0) videoUrl = outputs.optString(0)
+                                if (videoUrl.isBlank()) videoUrl = task.optJSONObject("output")?.optString("video_url").orEmpty()
+                                break
+                            }
+                            if (taskStatus == "FAILED") {
+                                taskError = task.optJSONObject("failure")?.optString("message").orEmpty()
+                                if (taskError.isBlank()) taskError = task.optString("error", "Generation failed")
+                                break
+                            }
+                        }
+                        if (taskStatus != "SUCCEEDED" || videoUrl.isBlank()) throw Exception(if (taskStatus == "FAILED") taskError else "Task is still processing or returned no video URL: $taskId")
+                        val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
+                        val outputFile = File(dir, "Runway_\${System.currentTimeMillis()}.mp4")
+                        java.net.URL(videoUrl).openStream().use { input -> outputFile.outputStream().use { output -> input.copyTo(output) } }
+                        runOnUiThread {
+                            Toast.makeText(this, "AI video saved: \${outputFile.name}", Toast.LENGTH_LONG).show()
+                            val uri = FileProvider.getUriForFile(this, packageName + ".provider", outputFile)
+                            val share = Intent(Intent.ACTION_SEND).apply { type = "video/mp4"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                            startActivity(Intent.createChooser(share, "Share AI video"))
+                            dialog.dismiss()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            dialog.getButton(-1).isEnabled = true
+                            Toast.makeText(this, "Runway failed: \${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }.start()
             }
         }
