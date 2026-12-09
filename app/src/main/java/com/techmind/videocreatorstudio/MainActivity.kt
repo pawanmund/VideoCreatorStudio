@@ -1443,7 +1443,39 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             return
         }
         try {
-            val items = selectedClips.map { clipUri -> EditedMediaItem.Builder(MediaItem.fromUri(clipUri)).setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked).build() }
+            var timelineOffsetMs = 0L
+            val targetHeight = if (::resolutionSpinner.isInitialized) when (resolutionSpinner.selectedItemPosition) {
+                1 -> 720
+                2 -> 1080
+                3 -> 2160
+                else -> 0
+            } else 0
+            val items = selectedClips.map { clipUri ->
+                val retriever = android.media.MediaMetadataRetriever()
+                val clipDurationMs = try {
+                    retriever.setDataSource(this, clipUri)
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } finally {
+                    try { retriever.release() } catch (_: Exception) { }
+                }
+                val clipStartMs = timelineOffsetMs
+                val clipEndMs = clipStartMs + clipDurationMs
+                val effects = mutableListOf<androidx.media3.common.Effect>()
+                if (targetHeight > 0) effects.add(Presentation.createForHeight(targetHeight))
+                if (subtitleCues.isNotEmpty()) {
+                    val localCues = subtitleCues.mapNotNull { cue ->
+                        val from = maxOf(cue.startMs, clipStartMs)
+                        val to = minOf(cue.endMs, clipEndMs)
+                        if (to <= from) null else SrtCue(from - clipStartMs, to - clipStartMs, cue.text)
+                    }
+                    if (localCues.isNotEmpty()) effects.add(OverlayEffect(listOf(TimedSrtOverlay(localCues))))
+                }
+                timelineOffsetMs = clipEndMs
+                EditedMediaItem.Builder(MediaItem.fromUri(clipUri))
+                    .setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked)
+                    .setEffects(Effects(emptyList(), effects))
+                    .build()
+            }
             val sequence = androidx.media3.transformer.EditedMediaItemSequence.Builder(items).build()
             val composition = androidx.media3.transformer.Composition.Builder(sequence).build()
             val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
