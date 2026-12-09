@@ -50,116 +50,134 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 24, 24, 24)
+            setBackgroundColor(0xFF0B1020.toInt())
         }
-        val title = TextView(this).apply {
-            text = "Video Creator Studio"
-            textSize = 26f
-            gravity = Gravity.CENTER
+        val scroll = android.widget.ScrollView(this)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(24))
         }
-        status = TextView(this).apply {
-            text = "Choose a video to preview, trim and export."
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 16)
+        body.addView(label("✦ TECHMIND  /  CREATOR STUDIO", 12f, 0xFFB7A8FF.toInt(), true))
+        body.addView(label("Create something\namazing.", 32f, -1, true))
+        body.addView(label("Your original video & photo creative workspace", 14f, 0xFFADB7D0.toInt()))
+        body.addView(gap(18))
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = rounded(0xFF45318F.toInt(), 22)
         }
+        hero.addView(label("✦  START CREATING", 11f, 0xFFE4DDFF.toInt(), true))
+        hero.addView(label("Bring your story to life", 22f, -1, true))
+        hero.addView(label("Import a clip and jump into your editing workspace.", 13f, 0xFFE0DCFF.toInt()))
+        hero.addView(gap(10))
+        hero.addView(actionChip("＋  Choose video", 0xFF8A70FF.toInt()) { openVideoPicker() })
+        body.addView(hero)
+        body.addView(gap(22))
+        body.addView(sectionLabel("VIDEO TOOLS"))
+        body.addView(gap(10))
+        val a = horizontalRow()
+        a.addView(toolCard("✂️", "Video Editor", "Trim • Split • Export", 0xFF28447F) { openVideoPicker() }, weighted())
+        a.addView(toolCard("⚡", "AI Enhance", "Clarity • Color • Denoise", 0xFF653D83) { showComing("AI Enhance") }, weighted())
+        body.addView(a); body.addView(gap(10))
+        val b = horizontalRow()
+        b.addView(toolCard("🎞️", "Split Video", "Make 2 or 3 parts", 0xFF76502F) { openVideoPicker() }, weighted())
+        b.addView(toolCard("📐", "Resize", "Reels • Shorts • 16:9", 0xFF315879) { showComing("Resize") }, weighted())
+        body.addView(b); body.addView(gap(20))
+        body.addView(sectionLabel("CREATIVE STUDIO"))
+        body.addView(gap(10))
+        val c = horizontalRow()
+        c.addView(toolCard("🖼️", "Photo Studio", "Photo editing tools", 0xFF23616A) {
+            startActivity(Intent(this, PhotoStudioActivity::class.java))
+        }, weighted())
+        c.addView(toolCard("💬", "Auto Captions", "Hindi • English subtitles", 0xFF315A49) { showComing("Auto Captions") }, weighted())
+        body.addView(c); body.addView(gap(10))
+        val d = horizontalRow()
+        d.addView(toolCard("🎵", "Music & Audio", "Voice-over • Sound", 0xFF743F56) { showComing("Music & Audio") }, weighted())
+        d.addView(toolCard("✨", "Effects & Filters", "Looks • Transitions", 0xFF4E477E) { showComing("Effects & Filters") }, weighted())
+        body.addView(d); body.addView(gap(20))
+        body.addView(sectionLabel("EDITING WORKSPACE"))
+        body.addView(gap(8))
+        status = label("No video selected. Choose a clip to preview and edit.", 13f, 0xFFD0D8EC.toInt())
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(0xFF1A2338.toInt(), 18)
+        }
+        workspace.addView(status); workspace.addView(gap(10))
         preview = VideoView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 220)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(190))
+            setBackgroundColor(0xFF080D19.toInt())
         }
-        val photoStudio = Button(this).apply {
-            text = "Open AI Photo Studio"
-            setOnClickListener { startActivity(Intent(this@MainActivity, PhotoStudioActivity::class.java)) }
-        }
-        val choose = Button(this).apply {
-            text = "Choose Video"
-            setOnClickListener {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "video/*"
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                }
-                @Suppress("DEPRECATION")
-                startActivityForResult(intent, REQUEST_PICK_VIDEO)
-            }
-        }
-        val trimTitle = TextView(this).apply {
-            text = "Trim range (seconds)"
-            textSize = 17f
-            setPadding(0, 14, 0, 6)
-        }
+        workspace.addView(preview); workspace.addView(gap(12))
+        workspace.addView(label("TRIM RANGE • SECONDS", 11f, 0xFF9EABC9.toInt(), true))
         val fields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         startInput = EditText(this).apply {
-            hint = "Start (0)"
+            hint = "Start (0)"; setText("0"); setTextColor(-1); setHintTextColor(0xFF9AA5BE.toInt())
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText("0")
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setSingleLine(true); background = rounded(0xFF2A3650.toInt(), 12)
+            layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(8) }
         }
         endInput = EditText(this).apply {
-            hint = "End"
+            hint = "End"; setTextColor(-1); setHintTextColor(0xFF9AA5BE.toInt())
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setSingleLine(true); background = rounded(0xFF2A3650.toInt(), 12)
+            layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f)
         }
-        fields.addView(startInput)
-        fields.addView(endInput)
-
-        val qualityTitle = TextView(this).apply {
-            text = "Export resolution"
-            textSize = 17f
-            setPadding(0, 12, 0, 6)
-        }
+        fields.addView(startInput); fields.addView(endInput); workspace.addView(fields)
+        workspace.addView(gap(8))
+        workspace.addView(label("EXPORT QUALITY", 11f, 0xFF9EABC9.toInt(), true))
         resolutionSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                arrayOf("Original resolution", "720p HD", "1080p Full HD", "4K (2160p) — upscale")
-            )
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Original resolution", "720p HD", "1080p Full HD", "4K (2160p) — upscale"))
         }
-        val splitTitle = TextView(this).apply {
-            text = "Split video into parts"
-            textSize = 17f
-            setPadding(0, 12, 0, 6)
-        }
+        workspace.addView(resolutionSpinner)
         splitSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("2 parts", "3 parts"))
         }
-        splitButton = Button(this).apply {
-            text = "Export 2–3 Separate Parts"
-            isEnabled = false
-            setOnClickListener { startSplitExport() }
+        workspace.addView(splitSpinner)
+        splitButton = actionChip("Split into parts", 0xFF287F79.toInt()) { startSplitExport() }.apply { isEnabled = false }
+        workspace.addView(splitButton)
+        exportButton = actionChip("Export trimmed video", 0xFF7658E8.toInt()) { exportTrimmedVideo() }.apply { isEnabled = false }
+        workspace.addView(gap(8)); workspace.addView(exportButton)
+        workspace.addView(gap(8))
+        workspace.addView(actionChip("Share exported video", 0xFF344563.toInt()) { shareExportedVideo() })
+        body.addView(workspace); body.addView(gap(18))
+        body.addView(label("Made for creators • TechMind Video Creator Studio", 11f, 0xFF7885A4.toInt()))
+        scroll.addView(body)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(page)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun rounded(color: Int, radius: Int) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+    }
+    private fun label(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(color)
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(3), 0, dp(3))
+    }
+    private fun gap(h: Int) = TextView(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(h)) }
+    private fun sectionLabel(v: String) = label(v, 12f, 0xFF9CA9C9.toInt(), true)
+    private fun horizontalRow() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    private fun weighted() = LinearLayout.LayoutParams(0, dp(116), 1f).apply { marginEnd = dp(8) }
+    private fun toolCard(icon: String, title: String, sub: String, color: Int, action: () -> Unit) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(8), dp(8)); background = rounded(color, 18)
+            isClickable = true; isFocusable = true; setOnClickListener { action() }
+            addView(label(icon, 23f, -1, true)); addView(label(title, 14f, -1, true))
+            addView(label(sub, 10f, 0xFFE0E6F4.toInt()))
         }
-        val qualityNote = TextView(this).apply {
-            text = "Upscaling to 4K increases output size; it cannot restore detail missing from the original video."
-            textSize = 12f
-            setPadding(0, 4, 0, 8)
-        }
-        exportButton = Button(this).apply {
-            text = "Export Trimmed Video"
-            isEnabled = false
-            setOnClickListener { exportTrimmedVideo() }
-        }
-        val share = Button(this).apply {
-            text = "Share Exported Video"
-            setOnClickListener { shareExportedVideo() }
-        }
-        root.addView(title)
-        root.addView(photoStudio)
-        root.addView(status)
-        root.addView(preview)
-        root.addView(choose)
-        root.addView(trimTitle)
-        root.addView(fields)
-        root.addView(qualityTitle)
-        root.addView(resolutionSpinner)
-        root.addView(qualityNote)
-        root.addView(splitTitle)
-        root.addView(splitSpinner)
-        root.addView(splitButton)
-        root.addView(exportButton)
-        root.addView(share)
-        setContentView(root)
+    private fun actionChip(title: String, color: Int, action: () -> Unit) = Button(this).apply {
+        text = title; isAllCaps = false; textSize = 14f; setTextColor(-1)
+        background = rounded(color, 14); setPadding(dp(12), dp(5), dp(12), dp(5))
+        layoutParams = LinearLayout.LayoutParams(-1, dp(50)); setOnClickListener { action() }
+    }
+    private fun showComing(feature: String) {
+        Toast.makeText(this, "$feature is planned for a later development stage.", Toast.LENGTH_LONG).show()
     }
 
     @Deprecated("Deprecated Android picker callback retained for compatibility")
