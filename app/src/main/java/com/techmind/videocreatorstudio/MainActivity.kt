@@ -411,7 +411,7 @@ class MainActivity : Activity() {
             "Storyboard & Shot List", "Thumbnail Design Guide", "Auto Caption Workflow",
             "Photo Enhancement", "Background Removal", "Image-to-Video",
             "AI Voice-over", "Noise Cleanup", "Music & Beat Ideas",
-            "Long Video to Shorts", "Video Summary", "Translation & Dub", "Generate AI Image • Stability", "AI Voice • ElevenLabs", "Runway AI Video Generator"
+            "Long Video to Shorts", "Video Summary", "Translation & Dub", "Generate AI Image • Stability", "AI Voice • ElevenLabs", "Runway AI Video Generator", "Runway AI Music Generator"
         )
         android.app.AlertDialog.Builder(this)
             .setTitle("✦ AI CREATOR STUDIO")
@@ -434,6 +434,7 @@ class MainActivity : Activity() {
                 if (index == 15) { showStabilityImageDialog(); return@setItems }
                 if (index == 16) { showElevenLabsDialog(); return@setItems }
                 if (index == 17) { showRunwayVideoDialog(); return@setItems }
+                if (index == 18) { showRunwayMusicDialog(); return@setItems }
                 val localHelp = when (index) {
                     0 -> "Write a short-video script with a hook, scene sequence and ending. AI service connection is required for automatic generation."
                     1 -> "Create caption and hashtag ideas for Facebook Reels and YouTube Shorts. AI service connection is required for automatic suggestions."
@@ -1179,6 +1180,97 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                             dialog.getButton(-1).isEnabled = true
                             Toast.makeText(this, "Runway failed: \${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
                         }
+                    }
+                }.start()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showRunwayMusicDialog() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+        val prompt = EditText(this).apply {
+            hint = "Describe genre, mood, instruments and tempo"
+            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF9AA5BE.toInt()); minLines = 3; maxLines = 5
+            background = rounded(0xFF20283A.toInt(), 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val key = EditText(this).apply {
+            hint = "Runway API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true); setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF9AA5BE.toInt())
+            background = rounded(0xFF20283A.toInt(), 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val duration = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("30 seconds", "60 seconds", "90 seconds"))
+        }
+        val instrumental = android.widget.CheckBox(this).apply {
+            text = "Instrumental only"; isChecked = true; setTextColor(0xFFF4F1FA.toInt())
+        }
+        panel.addView(label("AI MUSIC • RUNWAY", 12f, 0xFFFF4FA3.toInt(), true))
+        panel.addView(gap(8)); panel.addView(prompt); panel.addView(gap(8))
+        panel.addView(label("TRACK LENGTH", 10f, 0xFF9EABC9.toInt(), true)); panel.addView(duration)
+        panel.addView(instrumental); panel.addView(gap(8)); panel.addView(key)
+        panel.addView(gap(8))
+        panel.addView(label("This service may charge credits for the requested duration. API key is used for this request only.", 10f, 0xFFB8AFC8.toInt()))
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Runway AI Music").setView(panel).setNegativeButton("Cancel", null).setPositiveButton("Generate", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                val description = prompt.text.toString().trim()
+                val secret = key.text.toString().trim()
+                if (description.isBlank() || description.length > 4100) { prompt.error = "Enter a description (max 4100 characters)"; return@setOnClickListener }
+                if (secret.isBlank()) { key.error = "Runway API key required"; return@setOnClickListener }
+                val seconds = when (duration.selectedItemPosition) { 1 -> 60; 2 -> 90; else -> 30 }
+                val body = org.json.JSONObject().put("model", "eleven_music_v2_5").put("promptText", description)
+                    .put("duration", seconds).put("instrumental", instrumental.isChecked)
+                dialog.getButton(-1).isEnabled = false
+                Toast.makeText(this, "AI music generation started.", Toast.LENGTH_LONG).show()
+                Thread {
+                    try {
+                        val create = (java.net.URL("https://api.dev.runwayml.com/v1/text_to_music").openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"; connectTimeout = 30000; readTimeout = 60000; doOutput = true
+                            setRequestProperty("Authorization", "Bearer $secret"); setRequestProperty("X-Runway-Version", "2024-11-06")
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                        create.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                        val code = create.responseCode
+                        val response = (if (code in 200..299) create.inputStream else create.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        create.disconnect()
+                        if (code !in 200..299) throw Exception("Runway API $code: \${response.take(350)}")
+                        val taskId = org.json.JSONObject(response).optString("id")
+                        if (taskId.isBlank() || taskId == "null") throw Exception("Runway did not return a task ID.")
+                        var state = "PENDING"; var audioUrl = ""; var failure = ""
+                        for (attempt in 0 until 120) {
+                            Thread.sleep(5000L)
+                            val check = (java.net.URL("https://api.dev.runwayml.com/v1/tasks/$taskId").openConnection() as java.net.HttpURLConnection).apply {
+                                requestMethod = "GET"; connectTimeout = 20000; readTimeout = 30000
+                                setRequestProperty("Authorization", "Bearer $secret"); setRequestProperty("X-Runway-Version", "2024-11-06")
+                            }
+                            val statusCode = check.responseCode
+                            val statusText = (if (statusCode in 200..299) check.inputStream else check.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            check.disconnect()
+                            if (statusCode !in 200..299) throw Exception("Task status $statusCode: \${statusText.take(250)}")
+                            val task = org.json.JSONObject(statusText)
+                            state = task.optString("status", "UNKNOWN").uppercase(Locale.US)
+                            if (state == "SUCCEEDED") {
+                                val outputs = task.optJSONArray("output")
+                                if (outputs != null && outputs.length() > 0) audioUrl = outputs.optString(0)
+                                if (audioUrl.isBlank()) audioUrl = task.optJSONObject("output")?.optString("audio_url").orEmpty()
+                                break
+                            }
+                            if (state == "FAILED") { failure = task.optJSONObject("failure")?.optString("message").orEmpty().ifBlank { task.optString("error", "Generation failed") }; break }
+                        }
+                        if (state != "SUCCEEDED" || audioUrl.isBlank()) throw Exception(if (state == "FAILED") failure else "Music task is still processing or returned no audio URL: $taskId")
+                        val dir = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "TechMindAI").apply { mkdirs() }
+                        val file = File(dir, "Runway_Music_\${System.currentTimeMillis()}.mp3")
+                        java.net.URL(audioUrl).openStream().use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                        runOnUiThread {
+                            Toast.makeText(this, "Music saved: \${file.name}", Toast.LENGTH_LONG).show()
+                            val uri = FileProvider.getUriForFile(this, packageName + ".provider", file)
+                            val share = Intent(Intent.ACTION_SEND).apply { type = "audio/mpeg"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                            startActivity(Intent.createChooser(share, "Share AI music"))
+                            dialog.dismiss()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { dialog.getButton(-1).isEnabled = true; Toast.makeText(this, "Music generation failed: \${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show() }
                     }
                 }.start()
             }
