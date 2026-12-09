@@ -336,6 +336,8 @@ class MainActivity : Activity() {
         exportButton = actionChip("Export trimmed video", 0xFFB58CFF.toInt()) { exportTrimmedVideo() }.apply { isEnabled = false }
         workspace.addView(gap(8)); workspace.addView(exportButton)
         workspace.addView(gap(8))
+        workspace.addView(actionChip("Save to Gallery", 0xFF287D76.toInt()) { saveExportedVideoToGallery() })
+        workspace.addView(gap(7))
         workspace.addView(actionChip("Share exported video", 0xFF344563.toInt()) { shareExportedVideo() })
         body.addView(workspace); body.addView(gap(18))
         body.addView(label("Made for creators • TechMind Video Creator Studio", 11f, 0xFF9B9BAA.toInt()))
@@ -1716,6 +1718,46 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             status.text = "Could not export part ${index + 1}: " + e.message
             exportButton.isEnabled = true
         }
+    }
+
+    private fun saveExportedVideoToGallery() {
+        val file = exportedFile
+        if (file == null || !file.exists()) {
+            Toast.makeText(this, "पहले वीडियो export करें।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            Toast.makeText(this, "Gallery save के लिए Android 10 या नया version चाहिए।", Toast.LENGTH_LONG).show()
+            return
+        }
+        Thread {
+            var insertedUri: Uri? = null
+            try {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                    put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/TechMindAI")
+                    put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                val collection = android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                insertedUri = contentResolver.insert(collection, values) ?: throw Exception("Gallery में file entry नहीं बन पाई।")
+                contentResolver.openOutputStream(insertedUri!!)?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                } ?: throw Exception("Gallery output stream नहीं खुला।")
+                val ready = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Video.Media.IS_PENDING, 0)
+                }
+                contentResolver.update(insertedUri!!, ready, null, null)
+                runOnUiThread {
+                    Toast.makeText(this, "Gallery में save हो गया: Movies/TechMindAI", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                insertedUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
+                runOnUiThread {
+                    Toast.makeText(this, "Gallery save failed: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     private fun shareExportedVideo() {
