@@ -948,8 +948,27 @@ class MainActivity : Activity() {
         }
         panel.addView(label("SHORT-FORM PLATFORM", 11f, 0xFFFF4FA3.toInt(), true)); panel.addView(style)
         panel.addView(gap(8)); panel.addView(output)
+        var shortsDialog: android.app.AlertDialog? = null
+        val applyFirst = actionChip("USE FIRST SUGGESTED CLIP IN TRIM", 0xFF287D76.toInt()) {
+            try {
+                val raw = output.text.toString()
+                val arrayText = raw.substring(raw.indexOf("["), raw.lastIndexOf("]") + 1)
+                val clips = org.json.JSONArray(arrayText)
+                if (clips.length() == 0) throw Exception("No exact clip range returned.")
+                val first = clips.getJSONObject(0)
+                val start = first.optDouble("start_seconds", Double.NaN)
+                val end = first.optDouble("end_seconds", Double.NaN)
+                if (start.isNaN() || end.isNaN() || start < 0 || end <= start || end * 1000 > durationMs + 1000) throw Exception("Invalid timestamps. Check times manually.")
+                startInput.setText(String.format(Locale.US, "%.2f", start))
+                endInput.setText(String.format(Locale.US, "%.2f", end))
+                shortsDialog?.dismiss()
+                Toast.makeText(this, "Highlight loaded into TRIM. Review before export.", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) { Toast.makeText(this, "Could not apply range: " + (e.message ?: "Invalid response"), Toast.LENGTH_LONG).show() }
+        }
+        panel.addView(gap(8)); panel.addView(applyFirst)
         val dialog = android.app.AlertDialog.Builder(this).setTitle("Long Video → Shorts").setView(panel)
             .setNegativeButton("Close", null).setPositiveButton("Analyze video", null).create()
+        shortsDialog = dialog
         dialog.setOnShowListener {
             dialog.getButton(-1).setOnClickListener {
                 if (geminiApiKey.isNullOrBlank()) {
@@ -965,7 +984,7 @@ class MainActivity : Activity() {
                         if (bytes.size > 15 * 1024 * 1024) throw Exception("Selected video is over 15 MB. Choose a smaller/compressed MP4.")
                         val mime = contentResolver.getType(uri) ?: "video/mp4"
                         val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                        val request = "Analyze this video for $platform. Identify up to 5 strongest short clips. For each give suggested start/end timestamps, a 2-second hook, short title, and caption. Prefer emotional or high-retention moments. Do not invent events or timestamps; if exact timing is uncertain, say approximate. End with an editing sequence and CTA."
+                        val request = "Analyze this video for $platform. Return ONLY a valid JSON array of up to 5 objects with keys start_seconds (number), end_seconds (number), hook, title, caption. Use exact timeline ranges visible in the video. Never invent timestamps; if exact times cannot be identified, return an empty array. No markdown fences or extra text."
                         val result = geminiVideoRequest(b64, mime, request)
                         runOnUiThread { output.text = result; dialog.getButton(-1).isEnabled = true }
                     } catch (e: Exception) {
