@@ -38,6 +38,11 @@ class MainActivity : Activity() {
     private lateinit var endInput: EditText
     private lateinit var exportButton: Button
     private lateinit var resolutionSpinner: Spinner
+    private lateinit var splitSpinner: Spinner
+    private val splitFiles = mutableListOf<File>()
+    private var splitCount = 2
+    private var splitDurationMs = 0L
+    private var splitOutputDir: File? = null
     private var durationMs = 0L
     private var videoWidth = 0
     private var videoHeight = 0
@@ -111,6 +116,19 @@ class MainActivity : Activity() {
                 arrayOf("Original resolution", "720p HD", "1080p Full HD", "4K (2160p) — upscale")
             )
         }
+        val splitTitle = TextView(this).apply {
+            text = "Split video into parts"
+            textSize = 17f
+            setPadding(0, 12, 0, 6)
+        }
+        splitSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("2 parts", "3 parts"))
+        }
+        val splitButton = Button(this).apply {
+            text = "Export 2–3 Separate Parts"
+            isEnabled = false
+            setOnClickListener { startSplitExport() }
+        }
         val qualityNote = TextView(this).apply {
             text = "Upscaling to 4K increases output size; it cannot restore detail missing from the original video."
             textSize = 12f
@@ -135,6 +153,9 @@ class MainActivity : Activity() {
         root.addView(qualityTitle)
         root.addView(resolutionSpinner)
         root.addView(qualityNote)
+        root.addView(splitTitle)
+        root.addView(splitSpinner)
+        root.addView(splitButton)
         root.addView(exportButton)
         root.addView(share)
         setContentView(root)
@@ -159,6 +180,7 @@ class MainActivity : Activity() {
                 videoHeight = player.videoHeight
                 endInput.setText(String.format(Locale.US, "%.2f", durationMs / 1000.0))
                 exportButton.isEnabled = durationMs > 0L
+                splitButton.isEnabled = durationMs > 0L
                 status.text = "Video ready • " + String.format(Locale.US, "%.1f", durationMs / 1000.0) + " sec • " + videoWidth + "×" + videoHeight
             }
         }
@@ -223,6 +245,71 @@ class MainActivity : Activity() {
             transformer?.start(editedItem, output.absolutePath)
         } catch (e: Exception) {
             status.text = "Could not start export: " + e.message
+            exportButton.isEnabled = true
+        }
+    }
+
+
+    private fun startSplitExport() {
+        val uri = selectedVideo ?: return
+        if (durationMs <= 0L) return
+        splitCount = if (splitSpinner.selectedItemPosition == 1) 3 else 2
+        splitDurationMs = durationMs / splitCount
+        splitFiles.clear()
+        val dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: cacheDir
+        if (!dir.exists()) dir.mkdirs()
+        splitOutputDir = dir
+        exportButton.isEnabled = false
+        status.text = "Preparing $splitCount separate video parts…"
+        exportSplitPart(0, uri)
+    }
+
+    private fun exportSplitPart(index: Int, uri: Uri) {
+        val dir = splitOutputDir ?: cacheDir
+        val startMs = index * splitDurationMs
+        val endMs = if (index == splitCount - 1) durationMs else (index + 1) * splitDurationMs
+        val output = File(dir, "VideoCreator_Part_${index + 1}_${System.currentTimeMillis()}.mp4")
+        val clip = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(startMs)
+            .setEndPositionMs(endMs)
+            .build()
+        val item = MediaItem.Builder().setUri(uri).setClippingConfiguration(clip).build()
+        val targetHeight = when (resolutionSpinner.selectedItemPosition) {
+            1 -> 720
+            2 -> 1080
+            3 -> 2160
+            else -> 0
+        }
+        val effects = if (targetHeight > 0) listOf(Presentation.createForHeight(targetHeight)) else emptyList()
+        val edited = EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), effects)).build()
+        status.text = "Exporting part ${index + 1} of $splitCount…"
+        transformer = Transformer.Builder(this)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
+                    runOnUiThread {
+                        splitFiles.add(output)
+                        if (index + 1 < splitCount) {
+                            exportSplitPart(index + 1, uri)
+                        } else {
+                            exportedFile = splitFiles.lastOrNull()
+                            status.text = "All $splitCount parts exported. Share Exported Video shares the last part."
+                            exportButton.isEnabled = true
+                            Toast.makeText(this@MainActivity, "$splitCount video parts exported.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                override fun onError(composition: androidx.media3.transformer.Composition, exportResult: ExportResult, exportException: ExportException) {
+                    runOnUiThread {
+                        status.text = "Split export failed on part ${index + 1}: " + (exportException.message ?: "Unknown error")
+                        exportButton.isEnabled = true
+                    }
+                }
+            })
+            .build()
+        try {
+            transformer?.start(edited, output.absolutePath)
+        } catch (e: Exception) {
+            status.text = "Could not export part ${index + 1}: " + e.message
             exportButton.isEnabled = true
         }
     }
