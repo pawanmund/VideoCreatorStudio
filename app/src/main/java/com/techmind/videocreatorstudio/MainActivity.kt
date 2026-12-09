@@ -1146,7 +1146,30 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Highlight loaded into TRIM. Review before export.", Toast.LENGTH_LONG).show()
             } catch (e: Exception) { Toast.makeText(this, "Could not apply range: " + (e.message ?: "Invalid response"), Toast.LENGTH_LONG).show() }
         }
+        val exportAll = actionChip("EXPORT ALL SUGGESTED CLIPS", 0xFF315A79.toInt()) {
+            try {
+                val raw = output.text.toString()
+                val arrayText = raw.substring(raw.indexOf("["), raw.lastIndexOf("]") + 1)
+                val clips = org.json.JSONArray(arrayText)
+                if (clips.length() == 0) throw Exception("No clip ranges returned.")
+                val valid = mutableListOf<Pair<Long, Long>>()
+                for (i in 0 until clips.length()) {
+                    val clip = clips.getJSONObject(i)
+                    val start = clip.optDouble("start_seconds", Double.NaN)
+                    val end = clip.optDouble("end_seconds", Double.NaN)
+                    if (start.isNaN() || end.isNaN() || start < 0 || end <= start || end * 1000 > durationMs + 1000) {
+                        throw Exception("Invalid timestamps in suggestion ${i + 1}.")
+                    }
+                    valid.add((start * 1000).toLong() to (end * 1000).toLong())
+                }
+                shortsDialog?.dismiss()
+                exportSuggestedShorts(uri, valid, 0, mutableListOf())
+            } catch (e: Exception) {
+                Toast.makeText(this, "Could not export suggestions: " + (e.message ?: "Invalid response"), Toast.LENGTH_LONG).show()
+            }
+        }
         panel.addView(gap(8)); panel.addView(applyFirst)
+        panel.addView(gap(6)); panel.addView(exportAll)
         val dialog = android.app.AlertDialog.Builder(this).setTitle("Long Video → Shorts").setView(panel)
             .setNegativeButton("Close", null).setPositiveButton("Analyze video", null).create()
         shortsDialog = dialog
@@ -1175,6 +1198,53 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun exportSuggestedShorts(videoUri: Uri, ranges: List<Pair<Long, Long>>, index: Int, outputs: MutableList<File>) {
+        if (index >= ranges.size) {
+            exportedFile = outputs.lastOrNull()
+            exportButton.isEnabled = true
+            status.text = "${outputs.size} suggested Shorts exported to Movies/TechMindAI."
+            Toast.makeText(this, "${outputs.size} Shorts exported successfully.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val (startMs, endMs) = ranges[index]
+        val clipping = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(startMs)
+            .setEndPositionMs(endMs)
+            .build()
+        val item = MediaItem.Builder().setUri(videoUri).setClippingConfiguration(clipping).build()
+        val edited = EditedMediaItem.Builder(item)
+            .setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked)
+            .build()
+        val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
+        val output = File(dir, "Short_${index + 1}_${System.currentTimeMillis()}.mp4")
+        exportButton.isEnabled = false
+        status.text = "Exporting suggested Short ${index + 1} of ${ranges.size}…"
+        val job = Transformer.Builder(this)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
+                    runOnUiThread {
+                        outputs.add(output)
+                        exportSuggestedShorts(videoUri, ranges, index + 1, outputs)
+                    }
+                }
+                override fun onError(composition: androidx.media3.transformer.Composition, exportResult: ExportResult, exportException: ExportException) {
+                    runOnUiThread {
+                        exportButton.isEnabled = true
+                        status.text = "Short ${index + 1} export failed: " + (exportException.message ?: "Unknown error")
+                        Toast.makeText(this@MainActivity, status.text, Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+            .build()
+        transformer = job
+        try {
+            job.start(edited, output.absolutePath)
+        } catch (e: Exception) {
+            exportButton.isEnabled = true
+            status.text = "Could not start Short ${index + 1}: " + (e.message ?: "Unknown error")
+        }
     }
 
     private fun showVoiceoverGenerator() {
