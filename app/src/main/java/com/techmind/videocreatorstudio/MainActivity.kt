@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         val toolRows = listOf(
             listOf(Triple("▣", "Post template", "Templates") , Triple("⚡", "AutoCut", "Quick edits"), Triple("◉", "Retouch", "Portrait tools")),
             listOf(Triple("✧", "AI generator", "Create visuals"), Triple("▧", "Photo tools", "Edit images"), Triple("◎", "Shoot & record", "Capture video")),
-            listOf(Triple("✦", "Auto enhance", "Improve clips"), Triple("CC", "Auto captions", "Subtitles"), Triple("✂", "AI clipper", "Short clips")),
+            listOf(Triple("✦", "Auto enhance", "Improve clips"), Triple("CC", "Auto captions", "Subtitles"), Triple("✂", "Split video", "Make 2–3 parts")),
             listOf(Triple("◈", "Remove background", "Photo cutout"), Triple("▧", "AI photo editor", "Creative edits"), Triple("☁", "Cloud space", "Your workspace"))
         )
         for (rowItems in toolRows) {
@@ -156,10 +156,11 @@ class MainActivity : Activity() {
                     })
                     "Post template" -> ({ showCreatorGenerator(3, "Post Template & Storyboard") })
                     "Shoot & record" -> ({
-                        try { startActivity(Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)) }
+                        try { startActivityForResult(Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE), REQUEST_CAPTURE_VIDEO) }
                         catch (_: Exception) { Toast.makeText(this, "Camera app उपलब्ध नहीं है।", Toast.LENGTH_SHORT).show() }
                     })
-                    "AI clipper", "AutoCut", "Auto enhance", "Cloud space" -> ({ showComing(item.second) })
+                    "Split video" -> ({ if (selectedVideo == null) openVideoPicker() else startSplitExport() })
+                    "AutoCut", "Auto enhance", "Cloud space" -> ({ showComing(item.second) })
                     else -> ({ openVideoPicker() })
                 }
                 row.addView(featureTile(item.first, item.second, item.third, action),
@@ -696,7 +697,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
     @Deprecated("Deprecated Android picker callback retained for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
+        if ((requestCode == REQUEST_PICK_VIDEO || requestCode == REQUEST_CAPTURE_VIDEO) && resultCode == RESULT_OK) {
             val picked = mutableListOf<Uri>()
             data?.clipData?.let { clips ->
                 for (i in 0 until clips.itemCount) picked.add(clips.getItemAt(i).uri)
@@ -906,5 +907,5 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         startActivity(Intent.createChooser(intent, "Share trimmed video"))
     }
 
-    companion object { private const val REQUEST_PICK_VIDEO = 1001 }
+    companion object { private const val REQUEST_PICK_VIDEO = 1001; private const val REQUEST_CAPTURE_VIDEO = 1002 }
 }
