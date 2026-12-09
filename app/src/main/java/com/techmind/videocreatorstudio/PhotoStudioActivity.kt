@@ -17,6 +17,9 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 
 class PhotoStudioActivity : Activity() {
     private var original: Bitmap? = null
@@ -91,6 +94,10 @@ class PhotoStudioActivity : Activity() {
             text = "Apply Adjustments"
             setOnClickListener { updatePreview() }
         }
+        val removeBackground = Button(this).apply {
+            text = "✦ Remove Person Background"
+            setOnClickListener { removePersonBackground() }
+        }
         val save = Button(this).apply {
             text = "Save Edited Photo"
             setOnClickListener { savePhoto() }
@@ -115,6 +122,7 @@ class PhotoStudioActivity : Activity() {
         page.addView(tint)
         page.addView(filterLabel)
         page.addView(filterChoice)
+        page.addView(removeBackground)
         page.addView(sizeChoice)
         page.addView(apply)
         page.addView(save)
@@ -245,6 +253,57 @@ class PhotoStudioActivity : Activity() {
         } catch (e: Exception) {
             status.text = "Save failed: ${e.message}"
         }
+    }
+
+    private fun removePersonBackground() {
+        val source = original ?: run {
+            Toast.makeText(this, "पहले फोटो चुनें।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        status.text = "AI person cutout चल रहा है…"
+        val options = SelfieSegmenterOptions.Builder()
+            .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+            .build()
+        val segmenter = Segmentation.getClient(options)
+        val input = InputImage.fromBitmap(source, 0)
+        segmenter.process(input)
+            .addOnSuccessListener { mask ->
+                try {
+                    val width = mask.width
+                    val height = mask.height
+                    val buffer = mask.buffer
+                    buffer.rewind()
+                    val pixels = IntArray(source.width * source.height)
+                    source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+                    for (y in 0 until source.height) {
+                        val my = (y.toLong() * height / source.height).toInt().coerceIn(0, height - 1)
+                        for (x in 0 until source.width) {
+                            val mx = (x.toLong() * width / source.width).toInt().coerceIn(0, width - 1)
+                            val confidenceIndex = my * width + mx
+                            val confidence = buffer.getFloat(confidenceIndex * 4).coerceIn(0f, 1f)
+                            val index = y * source.width + x
+                            val old = pixels[index]
+                            val alpha = (confidence * 255f).toInt()
+                            pixels[index] = (old and 0x00FFFFFF) or (alpha shl 24)
+                        }
+                    }
+                    val cutout = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                    cutout.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+                    original = cutout
+                    savedFile = null
+                    updatePreview()
+                    status.text = "Background removed from person. Save as PNG to preserve transparency."
+                    Toast.makeText(this, "Person cutout ready.", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    status.text = "Cutout failed: " + (e.message ?: "Processing error")
+                } finally {
+                    segmenter.close()
+                }
+            }
+            .addOnFailureListener { error ->
+                segmenter.close()
+                status.text = "AI cutout failed: " + (error.message ?: "Unknown error")
+            }
     }
 
     private fun sharePhoto() {
