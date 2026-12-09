@@ -73,6 +73,8 @@ class MainActivity : Activity() {
     private var videoWidth = 0
     private var videoHeight = 0
     @Volatile private var geminiApiKey: String? = null
+    @Volatile private var textAiApiKey: String? = null
+    @Volatile private var textAiProvider: String = "Gemini"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -416,7 +418,7 @@ class MainActivity : Activity() {
             .setItems(aiTools) { _, index ->
                 val title = aiTools[index]
                 if (index in 0..4) {
-                    if (geminiApiKey.isNullOrBlank()) showGeminiKeyDialog { showCreatorGenerator(index, title) }
+                    if (textAiApiKey.isNullOrBlank()) showTextAiProviderDialog { showCreatorGenerator(index, title) }
                     else showCreatorGenerator(index, title)
                     return@setItems
                 }
@@ -482,8 +484,8 @@ class MainActivity : Activity() {
                 if (subject.isBlank()) {
                     Toast.makeText(this, "पहले वीडियो का विषय लिखें।", Toast.LENGTH_SHORT).show()
                 } else {
-                    output.text = "Gemini से बनाया जा रहा है…"
-                    generateWithGemini("Create a high-quality Hindi creator output for: $subject. Style: ${style.selectedItem}. Task: ${title}. For scripts include a 3-second hook, scene-by-scene narration, emotional turn, ending and CTA. For captions include natural Hindi caption and relevant hashtags. For storyboard include shot timing and camera directions. Return clean formatted Hindi text.") { result ->
+                    output.text = "${textAiProvider} से बनाया जा रहा है…"
+                    generateWithTextAi("Create a high-quality Hindi creator output for: $subject. Style: ${style.selectedItem}. Task: ${title}. For scripts include a 3-second hook, scene-by-scene narration, emotional turn, ending and CTA. For captions include natural Hindi caption and relevant hashtags. For storyboard include shot timing and camera directions. Return clean formatted Hindi text.") { result ->
                         output.text = result
                         output.setTextIsSelectable(true)
                     }
@@ -498,6 +500,110 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+
+    private fun showTextAiProviderDialog(afterSave: (() -> Unit)? = null) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val provider = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter"))
+            setSelection(arrayOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter").indexOf(textAiProvider).coerceAtLeast(0))
+        }
+        val key = EditText(this).apply {
+            hint = "Paste selected provider API key"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        panel.addView(label("AI PROVIDER", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(provider)
+        panel.addView(gap(8)); panel.addView(label("API KEY", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(key)
+        panel.addView(label("Key केवल ऐप की मौजूदा session memory में रहेगी। हर provider की अपनी API limits और charges हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
+        android.app.AlertDialog.Builder(this).setTitle("Connect AI Provider").setView(panel)
+            .setPositiveButton("Connect") { _, _ ->
+                val secret = key.text.toString().trim()
+                if (secret.isBlank()) Toast.makeText(this, "API key डालें।", Toast.LENGTH_LONG).show()
+                else {
+                    textAiProvider = provider.selectedItem.toString()
+                    textAiApiKey = secret
+                    if (textAiProvider == "Gemini") geminiApiKey = secret
+                    Toast.makeText(this, "$textAiProvider connected for this session.", Toast.LENGTH_SHORT).show()
+                    afterSave?.invoke()
+                }
+            }
+            .setNeutralButton("Get API key") { _, _ ->
+                val url = when (provider.selectedItem.toString()) {
+                    "OpenAI" -> "https://platform.openai.com/api-keys"
+                    "Claude" -> "https://console.anthropic.com/settings/keys"
+                    "Groq" -> "https://console.groq.com/keys"
+                    "OpenRouter" -> "https://openrouter.ai/keys"
+                    else -> "https://aistudio.google.com/apikey"
+                }
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun generateWithTextAi(prompt: String, done: (String) -> Unit) {
+        val key = textAiApiKey
+        if (key.isNullOrBlank()) { showTextAiProviderDialog { generateWithTextAi(prompt, done) }; return }
+        val provider = textAiProvider
+        Thread {
+            val result = try {
+                val responseText: String
+                when (provider) {
+                    "Gemini" -> {
+                        val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + java.net.URLEncoder.encode(key, "UTF-8"))
+                        val conn = (url.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true; setRequestProperty("Content-Type", "application/json") }
+                        val body = org.json.JSONObject().put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", prompt))))).toString()
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream.bufferedReader().use { it.readText() }; conn.disconnect()
+                        if (code !in 200..299) throw Exception("Gemini API $code: " + raw.take(400))
+                        org.json.JSONObject(raw).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "")
+                    }
+                    "Claude" -> {
+                        val url = java.net.URL("https://api.anthropic.com/v1/messages")
+                        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+                            setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-api-key", key)
+                            setRequestProperty("anthropic-version", "2023-06-01")
+                        }
+                        val body = org.json.JSONObject().put("model", "claude-3-7-sonnet-latest").put("max_tokens", 2048)
+                            .put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("content", prompt))).toString()
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode; val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream.bufferedReader().use { it.readText() }; conn.disconnect()
+                        if (code !in 200..299) throw Exception("Claude API $code: " + raw.take(400))
+                        org.json.JSONObject(raw).getJSONArray("content").getJSONObject(0).optString("text", "")
+                    }
+                    else -> {
+                        val base = when (provider) {
+                            "OpenAI" -> "https://api.openai.com/v1/chat/completions"
+                            "Groq" -> "https://api.groq.com/openai/v1/chat/completions"
+                            else -> "https://openrouter.ai/api/v1/chat/completions"
+                        }
+                        val model = when (provider) {
+                            "OpenAI" -> "gpt-4.1-mini"
+                            "Groq" -> "llama-3.3-70b-versatile"
+                            else -> "openai/gpt-4.1-mini"
+                        }
+                        val conn = (java.net.URL(base).openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+                            setRequestProperty("Content-Type", "application/json"); setRequestProperty("Authorization", "Bearer $key")
+                        }
+                        val body = org.json.JSONObject().put("model", model)
+                            .put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("content", prompt))).toString()
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode; val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream.bufferedReader().use { it.readText() }; conn.disconnect()
+                        if (code !in 200..299) throw Exception("$provider API $code: " + raw.take(400))
+                        org.json.JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content", "")
+                    }
+                }
+                responseText.ifBlank { "AI से खाली जवाब मिला।" }
+            } catch (e: Exception) { "AI connection error: " + (e.message ?: "Unknown error") }
+            runOnUiThread { done(result) }
+        }.start()
+    }
 
     private fun showGeminiKeyDialog(afterSave: (() -> Unit)? = null) {
         val input = EditText(this).apply { hint = "Paste Gemini API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setSingleLine(true) }
