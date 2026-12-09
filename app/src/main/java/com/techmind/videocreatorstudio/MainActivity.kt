@@ -99,13 +99,13 @@ class MainActivity : Activity() {
         heroHeader.addView(label("Get started  ›", 30f, -1, true))
         heroHeader.addView(gap(18))
         val startCards = horizontalRow()
-        val newVideo = toolCard("＋", "New video", "Choose clips to edit", 0xFFF5FAFF.toInt()) { openVideoPicker() }
-        newVideo.setBackground(rounded(0xFFF5FAFF.toInt(), 22))
+        val newVideo = toolCard("＋", "New video", "Choose clips to edit", 0xFF242033.toInt()) { openVideoPicker() }
+        newVideo.setBackground(rounded(0xFF242033.toInt(), 22))
         startCards.addView(newVideo, LinearLayout.LayoutParams(0, dp(142), 1.35f).apply { marginEnd = dp(10) })
-        val editPhoto = toolCard("▧", "Edit photo", "Photo studio", 0xFFF5FAFF.toInt()) {
+        val editPhoto = toolCard("▧", "Edit photo", "Photo studio", 0xFF242033.toInt()) {
             startActivity(Intent(this, PhotoStudioActivity::class.java))
         }
-        editPhoto.setBackground(rounded(0xFFF5FAFF.toInt(), 22))
+        editPhoto.setBackground(rounded(0xFF242033.toInt(), 22))
         startCards.addView(editPhoto, LinearLayout.LayoutParams(0, dp(142), 1f))
         heroHeader.addView(startCards)
         body.addView(heroHeader)
@@ -225,7 +225,28 @@ class MainActivity : Activity() {
             })
         }
         workspace.addView(timelineSeekBar)
-        workspace.addView(gap(6))
+        workspace.addView(gap(8))
+        val quickToolsScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val quickTools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickTools.addView(actionChip("✂  TRIM", 0xFF5B3FA8.toInt(), LinearLayout.LayoutParams(dp(105), dp(42)).apply { marginEnd = dp(7) }) {
+            startInput.requestFocus()
+            val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.showSoftInput(startInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        })
+        quickTools.addView(actionChip("◫  SPLIT", 0xFF263D5C.toInt(), LinearLayout.LayoutParams(dp(105), dp(42)).apply { marginEnd = dp(7) }) {
+            startSplitExport()
+        })
+        quickTools.addView(actionChip("▶  SPEED", 0xFF263D5C.toInt(), LinearLayout.LayoutParams(dp(105), dp(42)).apply { marginEnd = dp(7) }) {
+            speedSpinner.performClick()
+        })
+        quickTools.addView(actionChip("↑  EXPORT", 0xFF8D3D83.toInt(), LinearLayout.LayoutParams(dp(115), dp(42))) {
+            exportTrimmedVideo()
+        })
+        quickToolsScroll.addView(quickTools)
+        workspace.addView(quickToolsScroll)
+        workspace.addView(gap(8))
         val markRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         markRow.addView(actionChip("Set IN point", 0xFF315A79.toInt(), LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) }) {
             val seconds = (videoPlayer?.currentPosition ?: 0L) / 1000.0
