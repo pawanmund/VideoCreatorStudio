@@ -427,6 +427,8 @@ class MainActivity : Activity() {
                 if (index == 8) { showRunwayVideoDialog(); return@setItems }
                 if (index == 11) { showRunwayMusicDialog(); return@setItems }
                 if (index == 12) { showLongVideoShorts(); return@setItems }
+                if (index == 13) { showVideoSummary(); return@setItems }
+                if (index == 14) { showTranslationDub(); return@setItems }
                 if (index == 5) {
                     if (geminiApiKey.isNullOrBlank()) showGeminiKeyDialog { showCaptionGenerator() }
                     else showCaptionGenerator()
@@ -821,6 +823,110 @@ class MainActivity : Activity() {
         return org.json.JSONObject(response).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "No transcript returned.")
     }
 
+
+    private fun showVideoSummary() {
+        val uri = selectedVideo
+        if (uri == null) {
+            android.app.AlertDialog.Builder(this).setTitle("Video Summary")
+                .setMessage("पहले New video से MP4 चुनें। Gemini inline analysis के लिए अभी 15 MB तक की वीडियो समर्थित है।")
+                .setPositiveButton("Choose video") { _, _ -> openVideoPicker() }.setNegativeButton("Cancel", null).show()
+            return
+        }
+        val output = TextView(this).apply {
+            text = "वीडियो का सार, मुख्य घटनाएँ और जरूरी बिंदु यहाँ दिखेंगे।"
+            textSize = 14f; setTextColor(0xFFF4F1FA.toInt()); setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(0xFF171922.toInt(), 14); setTextIsSelectable(true)
+        }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)); addView(output) }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("AI Video Summary • Gemini")
+            .setView(panel).setNegativeButton("Close", null).setPositiveButton("Summarize", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                if (geminiApiKey.isNullOrBlank()) { showGeminiKeyDialog { dialog.getButton(-1).performClick() }; return@setOnClickListener }
+                output.text = "वीडियो का विश्लेषण हो रहा है…"
+                dialog.getButton(-1).isEnabled = false
+                Thread {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Video read नहीं हो सकी।")
+                        if (bytes.size > 15 * 1024 * 1024) throw Exception("वीडियो 15 MB से बड़ी है। छोटी MP4 चुनें।")
+                        val mime = contentResolver.getType(uri) ?: "video/mp4"
+                        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                        val prompt = "Summarize this video in clear Hindi. Give: 1) one-line summary, 2) detailed summary, 3) key events in order, 4) important names/claims only if clearly present, 5) suggested title and social caption. Do not invent details."
+                        val result = geminiVideoRequest(b64, mime, prompt)
+                        runOnUiThread { output.text = result; dialog.getButton(-1).isEnabled = true }
+                    } catch (e: Exception) {
+                        runOnUiThread { output.text = "Summary failed: " + (e.message ?: "Unknown error"); dialog.getButton(-1).isEnabled = true }
+                    }
+                }.start()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showTranslationDub() {
+        val uri = selectedVideo
+        if (uri == null) {
+            android.app.AlertDialog.Builder(this).setTitle("Translation & Dub")
+                .setMessage("पहले New video से MP4 चुनें। अभी Gemini inline analysis के लिए 15 MB तक की वीडियो समर्थित है।")
+                .setPositiveButton("Choose video") { _, _ -> openVideoPicker() }.setNegativeButton("Cancel", null).show()
+            return
+        }
+        val language = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Hindi", "English (India)", "English (US)"))
+        }
+        val output = EditText(this).apply {
+            hint = "Translated narration will appear here"; minLines = 5; gravity = Gravity.TOP
+            setTextColor(0xFFF4F1FA.toInt()); setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(0xFF171922.toInt(), 14)
+        }
+        val statusText = label("वीडियो से बोली गई बात का अनुवाद तैयार होगा। Dub audio फोन के TTS voice से बनेगा।", 11f, 0xFF9B9BAA.toInt())
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        panel.addView(label("TARGET LANGUAGE", 11f, 0xFFFF4FA3.toInt(), true)); panel.addView(language)
+        panel.addView(gap(8)); panel.addView(output); panel.addView(gap(8)); panel.addView(statusText)
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Translate & Create Dub Voice")
+            .setView(panel).setNegativeButton("Close", null).setPositiveButton("Translate", null).create()
+        dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Create Dub Audio", null as android.content.DialogInterface.OnClickListener?)
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                if (geminiApiKey.isNullOrBlank()) { showGeminiKeyDialog { dialog.getButton(-1).performClick() }; return@setOnClickListener }
+                val target = language.selectedItem.toString()
+                statusText.text = "अनुवाद हो रहा है…"
+                dialog.getButton(-1).isEnabled = false
+                Thread {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Video read नहीं हो सकी।")
+                        if (bytes.size > 15 * 1024 * 1024) throw Exception("वीडियो 15 MB से बड़ी है। छोटी MP4 चुनें।")
+                        val mime = contentResolver.getType(uri) ?: "video/mp4"
+                        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                        val prompt = "Transcribe the spoken dialogue in this video and translate it into natural $target. Preserve the original meaning and speaker order. Return clean narration text without timestamps or invented dialogue."
+                        val result = geminiVideoRequest(b64, mime, prompt)
+                        runOnUiThread { output.setText(result); statusText.text = "अनुवाद तैयार। अब Create Dub Audio दबाकर डिवाइस voice से audio बनाएँ।"; dialog.getButton(-1).isEnabled = true }
+                    } catch (e: Exception) {
+                        runOnUiThread { statusText.text = "Translation failed: " + (e.message ?: "Unknown error"); dialog.getButton(-1).isEnabled = true }
+                    }
+                }.start()
+            }
+            dialog.getButton(-3).setOnClickListener {
+                val narration = output.text.toString().trim()
+                if (narration.isBlank()) { Toast.makeText(this, "पहले अनुवाद तैयार करें।", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                val locale = when (language.selectedItemPosition) { 1 -> Locale("en", "IN"); 2 -> Locale.US; else -> Locale("hi", "IN") }
+                val dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: cacheDir
+                if (!dir.exists()) dir.mkdirs()
+                val audioFile = File(dir, "TranslatedDub_" + System.currentTimeMillis() + ".wav")
+                statusText.text = "Dub voice बनाई जा रही है…"
+                synthesizeVoiceToFile(locale, narration, audioFile) { ok, error ->
+                    if (ok) {
+                        statusText.text = "Dub audio तैयार • " + audioFile.name
+                        val audioUri = FileProvider.getUriForFile(this@MainActivity, packageName + ".provider", audioFile)
+                        val send = Intent(Intent.ACTION_SEND).apply { type = "audio/wav"; putExtra(Intent.EXTRA_STREAM, audioUri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        startActivity(Intent.createChooser(send, "Save or share translated dub"))
+                    } else statusText.text = "Dub audio failed: " + (error ?: "TTS error")
+                }
+            }
+        }
+        dialog.show()
+    }
 
     private fun showLongVideoShorts() {
         val uri = selectedVideo
