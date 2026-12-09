@@ -96,7 +96,7 @@ class MainActivity : Activity() {
             ).apply { cornerRadii = floatArrayOf(0f,0f,0f,0f,dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat()) }
         }
         val topLine = horizontalRow().apply { gravity = Gravity.CENTER_VERTICAL }
-        topLine.addView(label("✦  TECHMIND STUDIO", 15f, 0xFFFF4FA3.toInt(), true), LinearLayout.LayoutParams(0, -2, 1f))
+        topLine.addView(label("✦  TECHMIND AI", 15f, 0xFFFF4FA3.toInt(), true), LinearLayout.LayoutParams(0, -2, 1f))
         topLine.addView(label("⌕", 28f, -1, true))
         heroHeader.addView(topLine)
         heroHeader.addView(gap(38))
