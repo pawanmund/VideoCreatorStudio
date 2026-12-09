@@ -144,7 +144,8 @@ class MainActivity : Activity() {
             rowItems.forEachIndexed { index, item ->
                 val action: () -> Unit = when (item.second) {
                     "Photo tools", "Retouch", "AI photo editor", "Remove background" -> ({ startActivity(Intent(this, PhotoStudioActivity::class.java)) })
-                    "Auto captions", "Auto enhance", "AI clipper", "AutoCut", "Post template", "AI generator", "Shoot & record", "Cloud space" -> ({ showComing(item.second) })
+                    "AI generator" -> ({ openAiStudio() })
+                    "Auto captions", "Auto enhance", "AI clipper", "AutoCut", "Post template", "Shoot & record", "Cloud space" -> ({ showComing(item.second) })
                     else -> ({ openVideoPicker() })
                 }
                 row.addView(featureTile(item.first, item.second, item.third, action),
@@ -378,6 +379,47 @@ class MainActivity : Activity() {
         }
         clipTrackContainer.addView(lane)
         clipTrackContainer.addView(label("Tap a clip to preview it. Combined multi-clip export is still being developed.", 9f, 0xFF9B9BAA.toInt()))
+    }
+
+    private fun openAiStudio() {
+        val aiTools = arrayOf(
+            "AI Script Writer", "Reel Caption & Hashtag Helper", "Video Idea Generator",
+            "Storyboard & Shot List", "Thumbnail Design Guide", "Auto Caption Workflow",
+            "Photo Enhancement", "Background Removal", "Image-to-Video",
+            "AI Voice-over", "Noise Cleanup", "Music & Beat Ideas",
+            "Long Video to Shorts", "Video Summary", "Translation & Dub"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("✦ AI CREATOR STUDIO")
+            .setItems(aiTools) { _, index ->
+                val title = aiTools[index]
+                val localHelp = when (index) {
+                    0 -> "Write a short-video script with a hook, scene sequence and ending. AI service connection is required for automatic generation."
+                    1 -> "Create caption and hashtag ideas for Facebook Reels and YouTube Shorts. AI service connection is required for automatic suggestions."
+                    2 -> "Generate original reel concepts and opening hooks. AI service connection is required."
+                    3 -> "Plan scenes, shots and transitions. AI service connection is required."
+                    4 -> "Plan a thumbnail title, layout and visual direction. Image-generation connection is required for automatic artwork."
+                    5 -> "Automatic speech recognition and subtitle timing need a speech-to-text service."
+                    6 -> "Open Photo Studio to adjust brightness, contrast, saturation, warmth and tint."
+                    7 -> "Background removal needs a segmentation model or an external provider."
+                    8 -> "Photo-to-video generation needs a connected video-generation provider."
+                    9 -> "Voice-over generation needs a connected text-to-speech provider."
+                    10 -> "Advanced audio cleanup needs an audio-processing model."
+                    11 -> "Use original or licensed music. Automatic music generation needs a connected provider."
+                    12 -> "Automatic highlight detection and multi-clip assembly are not active yet."
+                    13 -> "Automatic transcription and summarization need an AI service."
+                    else -> "Translation and dubbing need speech recognition and text-to-speech services."
+                }
+                android.app.AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setMessage(localHelp)
+                    .setPositiveButton(if (index == 6) "Open Photo Studio" else "OK") { _, _ ->
+                        if (index == 6) startActivity(Intent(this, PhotoStudioActivity::class.java))
+                    }
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun showComing(feature: String) {
