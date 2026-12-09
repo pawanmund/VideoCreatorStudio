@@ -399,7 +399,7 @@ class MainActivity : Activity() {
             lane.addView(tile, LinearLayout.LayoutParams(dp(112), dp(58)).apply { marginEnd = dp(6) })
         }
         clipTrackContainer.addView(lane)
-        clipTrackContainer.addView(label("Tap a clip to preview it. Combined multi-clip export is still being developed.", 9f, 0xFF9B9BAA.toInt()))
+        clipTrackContainer.addView(label("Tap a clip to preview it. Use JOIN CLIPS to export all selected clips as one video.", 9f, 0xFF9B9BAA.toInt()))
     }
 
     private fun openAiStudio() {
