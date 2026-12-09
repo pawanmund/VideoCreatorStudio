@@ -70,6 +70,7 @@ class MainActivity : Activity() {
     private var durationMs = 0L
     private var videoWidth = 0
     private var videoHeight = 0
+    @Volatile private var geminiApiKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -394,7 +395,13 @@ class MainActivity : Activity() {
             .setItems(aiTools) { _, index ->
                 val title = aiTools[index]
                 if (index in 0..4) {
-                    showCreatorGenerator(index, title)
+                    if (geminiApiKey.isNullOrBlank()) showGeminiKeyDialog { showCreatorGenerator(index, title) }
+                    else showCreatorGenerator(index, title)
+                    return@setItems
+                }
+                if (index == 5) {
+                    if (geminiApiKey.isNullOrBlank()) showGeminiKeyDialog { showCaptionGenerator() }
+                    else showCaptionGenerator()
                     return@setItems
                 }
                 val localHelp = when (index) {
@@ -450,8 +457,11 @@ class MainActivity : Activity() {
                 if (subject.isBlank()) {
                     Toast.makeText(this, "पहले वीडियो का विषय लिखें।", Toast.LENGTH_SHORT).show()
                 } else {
-                    output.text = buildCreatorText(mode, subject, style.selectedItem.toString())
-                    output.setTextIsSelectable(true)
+                    output.text = "Gemini से बनाया जा रहा है…"
+                    generateWithGemini("Create a high-quality Hindi creator output for: $subject. Style: ${style.selectedItem}. Task: ${title}. For scripts include a 3-second hook, scene-by-scene narration, emotional turn, ending and CTA. For captions include natural Hindi caption and relevant hashtags. For storyboard include shot timing and camera directions. Return clean formatted Hindi text.") { result ->
+                        output.text = result
+                        output.setTextIsSelectable(true)
+                    }
                 }
             }
             copyButton.setOnClickListener {
@@ -462,6 +472,94 @@ class MainActivity : Activity() {
         }
         dialog.show()
     }
+
+
+    private fun showGeminiKeyDialog(afterSave: (() -> Unit)? = null) {
+        val input = EditText(this).apply { hint = "Paste Gemini API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setSingleLine(true) }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        panel.addView(label("GEMINI API KEY", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(input)
+        panel.addView(label("Key केवल इस ऐप की मौजूदा session memory में रहेगी; ऐप बंद होने पर हट जाएगी। इसे चैट में साझा न करें। Gemini usage पर provider charges/limits लागू हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
+        android.app.AlertDialog.Builder(this).setTitle("Connect Google Gemini").setView(panel)
+            .setPositiveButton("Connect") { _, _ ->
+                val key = input.text.toString().trim()
+                if (key.isBlank()) Toast.makeText(this, "API key डालें।", Toast.LENGTH_LONG).show()
+                else { geminiApiKey = key; Toast.makeText(this, "Gemini key इस session के लिए set हुई।", Toast.LENGTH_SHORT).show(); afterSave?.invoke() }
+            }
+            .setNeutralButton("Get API key") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun generateWithGemini(prompt: String, done: (String) -> Unit) {
+        val key = geminiApiKey
+        if (key.isNullOrBlank()) { showGeminiKeyDialog { generateWithGemini(prompt, done) }; return }
+        Thread {
+            val result = try {
+                val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" + java.net.URLEncoder.encode(key, "UTF-8"))
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true; setRequestProperty("Content-Type", "application/json") }
+                val body = org.json.JSONObject().put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", prompt))))).toString()
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val response = stream.bufferedReader().use { it.readText() }; conn.disconnect()
+                if (code !in 200..299) throw Exception("Gemini API error $code: " + runCatching { org.json.JSONObject(response).getJSONObject("error").optString("message") }.getOrDefault(response.take(300)))
+                org.json.JSONObject(response).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "खाली जवाब मिला।")
+            } catch (e: Exception) { "AI connection error: " + (e.message ?: "Unknown error") }
+            runOnUiThread { done(result) }
+        }.start()
+    }
+
+    private fun showCaptionGenerator() {
+        val uri = selectedVideo
+        if (uri == null) {
+            android.app.AlertDialog.Builder(this).setTitle("AI Auto Captions").setMessage("पहले New video से MP4 वीडियो चुनें। अभी Gemini inline transcription के लिए 15 MB तक की वीडियो समर्थित है।").setPositiveButton("OK", null).show()
+            return
+        }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val language = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Hindi", "English", "Hindi + English")) }
+        val output = TextView(this).apply { text = "वीडियो से subtitle transcript बनाया जाएगा।"; textSize = 14f; setTextColor(0xFFF4F1FA.toInt()); setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF171922.toInt(), 14) }
+        panel.addView(label("CAPTION LANGUAGE", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(language); panel.addView(gap(8))
+        panel.addView(label("SRT SUBTITLES", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(output)
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("AI Auto Captions • Gemini").setView(panel).setNegativeButton("Close", null).create()
+        dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "Generate", null as android.content.DialogInterface.OnClickListener?)
+        dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Copy SRT", null as android.content.DialogInterface.OnClickListener?)
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val lang = language.selectedItem.toString()
+                output.text = "वीडियो प्रोसेस हो रही है… कृपया ऐप खुला रखें।"
+                Thread {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Video read नहीं हो सकी।")
+                        if (bytes.size > 15 * 1024 * 1024) throw Exception("वीडियो 15 MB से बड़ी है। छोटी/कम्प्रेस की हुई MP4 चुनें।")
+                        val mime = contentResolver.getType(uri) ?: "video/mp4"
+                        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                        val prompt = "Transcribe all spoken dialogue from this video in $lang. Return subtitles as valid SRT with sequential numbers and timestamps HH:MM:SS,mmm. Do not describe visuals. If speech is absent, say No speech detected."
+                        val result = geminiVideoRequest(b64, mime, prompt)
+                        runOnUiThread { output.text = result; output.setTextIsSelectable(true) }
+                    } catch (e: Exception) { runOnUiThread { output.text = "Caption error: " + (e.message ?: "Unknown error") } }
+                }.start()
+            }
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clip.setPrimaryClip(android.content.ClipData.newPlainText("Subtitles SRT", output.text.toString()))
+                Toast.makeText(this, "SRT copied.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun geminiVideoRequest(base64: String, mime: String, prompt: String): String {
+        val key = geminiApiKey ?: throw Exception("Gemini API key connect करें।")
+        val parts = org.json.JSONArray().put(org.json.JSONObject().put("inline_data", org.json.JSONObject().put("mime_type", mime).put("data", base64))).put(org.json.JSONObject().put("text", prompt))
+        val body = org.json.JSONObject().put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", parts))).toString()
+        val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" + java.net.URLEncoder.encode(key, "UTF-8"))
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "POST"; connectTimeout = 30000; readTimeout = 180000; doOutput = true; setRequestProperty("Content-Type", "application/json") }
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode; val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val response = stream.bufferedReader().use { it.readText() }; conn.disconnect()
+        if (code !in 200..299) throw Exception("Gemini API error $code: " + runCatching { org.json.JSONObject(response).getJSONObject("error").optString("message") }.getOrDefault(response.take(300)))
+        return org.json.JSONObject(response).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "No transcript returned.")
+    }
+
 
     private fun buildCreatorText(mode: Int, topic: String, style: String): String {
         val hook = when (style) {
