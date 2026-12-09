@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         val scroll = android.widget.ScrollView(this)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF8FAFF.toInt())
+            setBackgroundColor(0xFF08090D.toInt())
             setPadding(0, 0, 0, dp(24))
         }
 
@@ -190,6 +190,21 @@ class MainActivity : Activity() {
         val timeHint = label("PREVIEW", 10f, 0xFF9EABC9.toInt(), true)
         transport.addView(timeHint)
         workspace.addView(transport)
+        workspace.addView(gap(10))
+        workspace.addView(label("PLAYBACK SPEED • PREVIEW", 11f, 0xFF9EABC9.toInt(), true))
+        val speedSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("0.5× Slow", "0.75×", "1.0× Normal", "1.25×", "1.5×", "2.0× Fast"))
+            setSelection(2)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    val speeds = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                    videoPlayer?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(speeds[position]))
+                }
+            }
+        }
+        workspace.addView(speedSpinner)
         workspace.addView(gap(8))
         workspace.addView(label("TIMELINE • DRAG TO SEEK", 11f, 0xFF9EABC9.toInt(), true))
         timelineTime = label("00:00 / 00:00", 12f, 0xFFE1E7F5.toInt(), true)
