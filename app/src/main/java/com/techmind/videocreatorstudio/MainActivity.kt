@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private var exportedFile: File? = null
     private var transformer: Transformer? = null
     private lateinit var status: TextView
+    private lateinit var workspaceContainer: LinearLayout
     private lateinit var preview: PlayerView
     private var videoPlayer: ExoPlayer? = null
     private lateinit var startInput: EditText
@@ -157,11 +158,13 @@ class MainActivity : Activity() {
         body.addView(sectionLabel("EDITING WORKSPACE"))
         body.addView(gap(8))
         status = label("No video selected. Choose a clip to preview and edit.", 13f, 0xFFD0D8EC.toInt())
-        val workspace = LinearLayout(this).apply {
+        workspaceContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
             background = rounded(0xFF1A2338.toInt(), 18)
+            visibility = android.view.View.GONE
         }
+        val workspace = workspaceContainer
         workspace.addView(status); workspace.addView(gap(10))
         videoPlayer = ExoPlayer.Builder(this).build()
         preview = PlayerView(this).apply {
@@ -323,6 +326,7 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             selectedVideo = uri
+            workspaceContainer.visibility = android.view.View.VISIBLE
             exportedFile = null
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
