@@ -295,7 +295,7 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
-            val rainbow = intArrayOf(0xFFFF4FA3.toInt(), 0xFFFFB84D.toInt(), 0xFFB8F05A.toInt(), 0xFF20D9C2.toInt(), 0xFF5D9CFF.toInt(), 0xFFB58CFF.toInt())
+            val rainbow = intArrayOf(android.graphics.Color.rgb(255,79,163), android.graphics.Color.rgb(255,184,77), android.graphics.Color.rgb(184,240,90), android.graphics.Color.rgb(32,217,194), android.graphics.Color.rgb(93,156,255), android.graphics.Color.rgb(181,140,255))
             val tint = rainbow[(title.hashCode().ushr(1) % rainbow.size)]
             addView(label(symbol, 27f, tint, true))
             addView(label(title, 11f, 0xFFF6F3FA.toInt(), true))
