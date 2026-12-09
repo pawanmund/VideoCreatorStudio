@@ -78,24 +78,24 @@ class MainActivity : Activity() {
         body.addView(sectionLabel("VIDEO TOOLS"))
         body.addView(gap(10))
         val a = horizontalRow()
-        a.addView(toolCard("✂️", "Video Editor", "Trim • Split • Export", 0xFF28447F) { openVideoPicker() }, weighted())
-        a.addView(toolCard("⚡", "AI Enhance", "Clarity • Color • Denoise", 0xFF653D83) { showComing("AI Enhance") }, weighted())
+        a.addView(toolCard("✂️", "Video Editor", "Trim • Split • Export", 0xFF28447F.toInt()) { openVideoPicker() }, weighted())
+        a.addView(toolCard("⚡", "AI Enhance", "Clarity • Color • Denoise", 0xFF653D83.toInt()) { showComing("AI Enhance") }, weighted())
         body.addView(a); body.addView(gap(10))
         val b = horizontalRow()
-        b.addView(toolCard("🎞️", "Split Video", "Make 2 or 3 parts", 0xFF76502F) { openVideoPicker() }, weighted())
-        b.addView(toolCard("📐", "Resize", "Reels • Shorts • 16:9", 0xFF315879) { showComing("Resize") }, weighted())
+        b.addView(toolCard("🎞️", "Split Video", "Make 2 or 3 parts", 0xFF76502F.toInt()) { openVideoPicker() }, weighted())
+        b.addView(toolCard("📐", "Resize", "Reels • Shorts • 16:9", 0xFF315879.toInt()) { showComing("Resize") }, weighted())
         body.addView(b); body.addView(gap(20))
         body.addView(sectionLabel("CREATIVE STUDIO"))
         body.addView(gap(10))
         val c = horizontalRow()
-        c.addView(toolCard("🖼️", "Photo Studio", "Photo editing tools", 0xFF23616A) {
+        c.addView(toolCard("🖼️", "Photo Studio", "Photo editing tools", 0xFF23616A.toInt()) {
             startActivity(Intent(this, PhotoStudioActivity::class.java))
         }, weighted())
-        c.addView(toolCard("💬", "Auto Captions", "Hindi • English subtitles", 0xFF315A49) { showComing("Auto Captions") }, weighted())
+        c.addView(toolCard("💬", "Auto Captions", "Hindi • English subtitles", 0xFF315A49.toInt()) { showComing("Auto Captions") }, weighted())
         body.addView(c); body.addView(gap(10))
         val d = horizontalRow()
-        d.addView(toolCard("🎵", "Music & Audio", "Voice-over • Sound", 0xFF743F56) { showComing("Music & Audio") }, weighted())
-        d.addView(toolCard("✨", "Effects & Filters", "Looks • Transitions", 0xFF4E477E) { showComing("Effects & Filters") }, weighted())
+        d.addView(toolCard("🎵", "Music & Audio", "Voice-over • Sound", 0xFF743F56.toInt()) { showComing("Music & Audio") }, weighted())
+        d.addView(toolCard("✨", "Effects & Filters", "Looks • Transitions", 0xFF4E477E.toInt()) { showComing("Effects & Filters") }, weighted())
         body.addView(d); body.addView(gap(20))
         body.addView(sectionLabel("EDITING WORKSPACE"))
         body.addView(gap(8))
@@ -178,6 +178,15 @@ class MainActivity : Activity() {
     }
     private fun showComing(feature: String) {
         Toast.makeText(this, "$feature is planned for a later development stage.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun openVideoPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_PICK_VIDEO)
     }
 
     @Deprecated("Deprecated Android picker callback retained for compatibility")
