@@ -65,6 +65,8 @@ private class TimedSrtOverlay(private val cues: List<SrtCue>) : TextOverlay() {
 class MainActivity : Activity() {
     private var selectedVideo: Uri? = null
     private var subtitleCues: List<SrtCue> = emptyList()
+    private var pendingNoiseCleanupKey: String = ""
+    private var noiseCleanupDialog: android.app.AlertDialog? = null
     private val selectedClips = mutableListOf<Uri>()
     private lateinit var clipTrackContainer: LinearLayout
     private var exportedFile: File? = null
@@ -480,6 +482,7 @@ class MainActivity : Activity() {
                     showVoiceoverGenerator()
                     return@setItems
                 }
+                if (index == 10) { showNoiseCleanup(); return@setItems }
                 if (index == 15) { showStabilityImageDialog(); return@setItems }
                 if (index == 16) { showElevenLabsDialog(); return@setItems }
                 if (index == 17) { showRunwayVideoDialog(); return@setItems }
@@ -1391,6 +1394,104 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         dialog.show()
     }
 
+    private fun showNoiseCleanup() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val key = EditText(this).apply {
+            hint = "ElevenLabs API key (Audio Isolation permission required)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val note = label("MP3, WAV, M4A जैसे audio files से background noise हटाकर साफ speech/audio MP3 बनेगा। Video file सीधे process नहीं होगी; cleaned audio अलग export होगा। ElevenLabs API usage charges/limits लागू हो सकते हैं।", 11f, 0xFF9B9BAA.toInt())
+        val choose = actionChip("SELECT AUDIO & CLEAN NOISE", 0xFF315A79.toInt()) {
+            val secret = key.text.toString().trim()
+            if (secret.isBlank()) {
+                Toast.makeText(this, "ElevenLabs API key डालें।", Toast.LENGTH_SHORT).show()
+            } else {
+                pendingNoiseCleanupKey = secret
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "audio/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                startActivityForResult(intent, REQUEST_PICK_AUDIO)
+            }
+        }
+        panel.addView(label("ELEVENLABS AUDIO ISOLATION", 12f, 0xFF20D9C2.toInt(), true))
+        panel.addView(key)
+        panel.addView(gap(8))
+        panel.addView(note)
+        panel.addView(gap(12))
+        panel.addView(choose)
+        noiseCleanupDialog = android.app.AlertDialog.Builder(this).setTitle("AI Noise Cleanup").setView(panel)
+            .setNegativeButton("Close") { _, _ -> pendingNoiseCleanupKey = ""; noiseCleanupDialog = null }.create()
+        noiseCleanupDialog?.show()
+    }
+
+    private fun cleanAudioNoise(uri: Uri) {
+        val secret = pendingNoiseCleanupKey
+        if (secret.isBlank()) {
+            Toast.makeText(this, "API key missing. Open Noise Cleanup again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        pendingNoiseCleanupKey = ""
+        noiseCleanupDialog?.dismiss()
+        noiseCleanupDialog = null
+        status.text = "Uploading audio for AI noise cleanup…"
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Audio file could not be read.")
+                if (bytes.isEmpty()) throw Exception("Audio file is empty.")
+                if (bytes.size > 25 * 1024 * 1024) throw Exception("For this mobile workflow, choose an audio file under 25 MB.")
+                val mime = contentResolver.getType(uri) ?: "audio/mpeg"
+                val boundary = "TechMindAI" + System.currentTimeMillis()
+                val connection = (java.net.URL("https://api.elevenlabs.io/v1/audio-isolation").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 30000
+                    readTimeout = 180000
+                    doOutput = true
+                    setRequestProperty("xi-api-key", secret)
+                    setRequestProperty("Accept", "audio/mpeg")
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                }
+                connection.outputStream.use { out ->
+                    out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"source_audio\"\r\nContent-Type: $mime\r\n\r\n").toByteArray(Charsets.UTF_8))
+                    out.write(bytes)
+                    out.write("\r\n".toByteArray(Charsets.UTF_8))
+                    out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"file_format\"\r\n\r\nother\r\n").toByteArray(Charsets.UTF_8))
+                    out.write(("--$boundary--\r\n").toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    val error = (connection.errorStream?.bufferedReader()?.use { it.readText() } ?: "Request failed").take(500)
+                    connection.disconnect()
+                    throw Exception("ElevenLabs API $code: $error")
+                }
+                val cleaned = connection.inputStream.use { it.readBytes() }
+                connection.disconnect()
+                if (cleaned.isEmpty()) throw Exception("Cleaned audio response was empty.")
+                val dir = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "TechMindAI").apply { mkdirs() }
+                val file = File(dir, "NoiseCleaned_" + System.currentTimeMillis() + ".mp3")
+                file.writeBytes(cleaned)
+                runOnUiThread {
+                    status.text = "Noise cleanup complete • ${file.name}"
+                    Toast.makeText(this, "Cleaned audio saved: ${file.name}", Toast.LENGTH_LONG).show()
+                    val fileUri = FileProvider.getUriForFile(this, packageName + ".provider", file)
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "audio/mpeg"
+                        putExtra(Intent.EXTRA_STREAM, fileUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(share, "Share cleaned audio"))
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "Noise cleanup failed: ${e.message ?: "Unknown error"}"
+                    Toast.makeText(this, "Noise cleanup failed: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
     private fun showElevenLabsDialog() {
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
         val text=EditText(this).apply{hint="Voice-over text";minLines=3}
@@ -1646,6 +1747,12 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
     @Deprecated("Deprecated Android picker callback retained for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_AUDIO && resultCode == RESULT_OK) {
+            val audioUri = data?.data ?: return
+            try { contentResolver.takePersistableUriPermission(audioUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
+            cleanAudioNoise(audioUri)
+            return
+        }
         if (requestCode == REQUEST_PICK_SRT && resultCode == RESULT_OK) {
             val srtUri = data?.data ?: return
             try {
@@ -1922,5 +2029,5 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         startActivity(Intent.createChooser(intent, "Share trimmed video"))
     }
 
-    companion object { private const val REQUEST_PICK_VIDEO = 1001; private const val REQUEST_CAPTURE_VIDEO = 1002; private const val REQUEST_PICK_SRT = 1003 }
+    companion object { private const val REQUEST_PICK_VIDEO = 1001; private const val REQUEST_CAPTURE_VIDEO = 1002; private const val REQUEST_PICK_SRT = 1003; private const val REQUEST_PICK_AUDIO = 1004 }
 }
