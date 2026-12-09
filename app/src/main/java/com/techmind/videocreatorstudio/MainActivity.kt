@@ -36,6 +36,7 @@ import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.EditedMediaItemSequence
 import java.io.File
 import java.util.Locale
 import javax.crypto.Cipher
@@ -1021,7 +1022,7 @@ class MainActivity : Activity() {
         panel.addView(gap(8)); panel.addView(output); panel.addView(gap(8)); panel.addView(statusText)
         val dialog = android.app.AlertDialog.Builder(this).setTitle("Translate & Create Dub Voice")
             .setView(panel).setNegativeButton("Close", null).setPositiveButton("Translate", null).create()
-        dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Create Dub Audio", null as android.content.DialogInterface.OnClickListener?)
+        dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Create Dub Video", null as android.content.DialogInterface.OnClickListener?)
         dialog.setOnShowListener {
             dialog.getButton(-1).setOnClickListener {
                 if (geminiApiKey.isNullOrBlank()) { showGeminiKeyDialog { dialog.getButton(-1).performClick() }; return@setOnClickListener }
@@ -1052,15 +1053,55 @@ class MainActivity : Activity() {
                 statusText.text = "Dub voice बनाई जा रही है…"
                 synthesizeVoiceToFile(locale, narration, audioFile) { ok, error ->
                     if (ok) {
-                        statusText.text = "Dub audio तैयार • " + audioFile.name
-                        val audioUri = FileProvider.getUriForFile(this@MainActivity, packageName + ".provider", audioFile)
-                        val send = Intent(Intent.ACTION_SEND).apply { type = "audio/wav"; putExtra(Intent.EXTRA_STREAM, audioUri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                        startActivity(Intent.createChooser(send, "Save or share translated dub"))
+                        statusText.text = "Dub audio ready • mixing narration into video…"
+                        exportDubbedVideo(uri, audioFile, statusText)
                     } else statusText.text = "Dub audio failed: " + (error ?: "TTS error")
                 }
             }
         }
         dialog.show()
+    }
+
+    private fun exportDubbedVideo(videoUri: Uri, dubbedAudio: File, statusText: TextView) {
+        if (!dubbedAudio.exists() || dubbedAudio.length() == 0L) {
+            statusText.text = "Dub export failed: generated audio file is missing."
+            return
+        }
+        val outputDir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: cacheDir
+        if (!outputDir.exists()) outputDir.mkdirs()
+        val output = File(outputDir, "TechMindAI_Dubbed_" + System.currentTimeMillis() + ".mp4")
+        val videoItem = EditedMediaItem.Builder(MediaItem.fromUri(videoUri))
+            .setRemoveAudio(true)
+            .build()
+        val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(dubbedAudio)))
+            .build()
+        val videoSequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(videoItem))
+        val narrationSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem))
+        val composition = androidx.media3.transformer.Composition.Builder(videoSequence, narrationSequence).build()
+        statusText.text = "Exporting dubbed video… Original audio is replaced by the translated voice."
+        val exportTransformer = Transformer.Builder(this)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
+                    runOnUiThread {
+                        exportedFile = output
+                        statusText.text = "Dubbed video ready • \${output.name}. Use Save to Gallery or Share exported video."
+                        Toast.makeText(this@MainActivity, "Translated voice added to video successfully.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                override fun onError(composition: androidx.media3.transformer.Composition, exportResult: ExportResult, exportException: ExportException) {
+                    runOnUiThread {
+                        statusText.text = "Dub video export failed: " + (exportException.message ?: "Unknown error")
+                        Toast.makeText(this@MainActivity, "Dub export failed: " + (exportException.message ?: "Unknown error"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+            .build()
+        try {
+            exportTransformer.start(composition, output.absolutePath)
+            transformer = exportTransformer
+        } catch (e: Exception) {
+            statusText.text = "Could not start dub export: " + (e.message ?: "Unknown error")
+        }
     }
 
     private fun showLongVideoShorts() {
