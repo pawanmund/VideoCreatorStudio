@@ -144,9 +144,22 @@ class MainActivity : Activity() {
             val row = horizontalRow()
             rowItems.forEachIndexed { index, item ->
                 val action: () -> Unit = when (item.second) {
-                    "Photo tools", "Retouch", "AI photo editor", "Remove background" -> ({ startActivity(Intent(this, PhotoStudioActivity::class.java)) })
-                    "AI generator" -> ({ openAiStudio() })
-                    "Auto captions", "Auto enhance", "AI clipper", "AutoCut", "Post template", "Shoot & record", "Cloud space" -> ({ showComing(item.second) })
+                    "Photo tools", "Retouch", "AI photo editor" -> ({ startActivity(Intent(this, PhotoStudioActivity::class.java)) })
+                    "Remove background", "AI generator" -> ({ openAiStudio() })
+                    "Auto captions" -> ({
+                        if (selectedVideo == null) {
+                            Toast.makeText(this, "पहले वीडियो चुनें।", Toast.LENGTH_SHORT).show()
+                            openVideoPicker()
+                        } else if (geminiApiKey.isNullOrBlank()) {
+                            showGeminiKeyDialog { showCaptionGenerator() }
+                        } else showCaptionGenerator()
+                    })
+                    "Post template" -> ({ showCreatorGenerator(3, "Post Template & Storyboard") })
+                    "Shoot & record" -> ({
+                        try { startActivity(Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)) }
+                        catch (_: Exception) { Toast.makeText(this, "Camera app उपलब्ध नहीं है।", Toast.LENGTH_SHORT).show() }
+                    })
+                    "AI clipper", "AutoCut", "Auto enhance", "Cloud space" -> ({ showComing(item.second) })
                     else -> ({ openVideoPicker() })
                 }
                 row.addView(featureTile(item.first, item.second, item.third, action),
@@ -519,11 +532,39 @@ class MainActivity : Activity() {
         val output = TextView(this).apply { text = "वीडियो से subtitle transcript बनाया जाएगा।"; textSize = 14f; setTextColor(0xFFF4F1FA.toInt()); setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF171922.toInt(), 14) }
         panel.addView(label("CAPTION LANGUAGE", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(language); panel.addView(gap(8))
         panel.addView(label("SRT SUBTITLES", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(output)
+        panel.addView(gap(8))
+        val saveSrtButton = actionChip("↓  SAVE SRT FILE", 0xFF315A79.toInt()) {
+            val srt = output.text.toString()
+            if (!srt.contains("-->")) {
+                Toast.makeText(this, "पहले captions Generate करें।", Toast.LENGTH_SHORT).show()
+            } else {
+                try {
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: filesDir
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = File(dir, "VideoCreator_Captions_" + System.currentTimeMillis() + ".srt")
+                    file.writeText(srt, Charsets.UTF_8)
+                    val fileUri = FileProvider.getUriForFile(this, packageName + ".provider", file)
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/x-subrip"
+                        putExtra(Intent.EXTRA_STREAM, fileUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(share, "Save or share SRT captions"))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "SRT save failed: " + (e.message ?: "Error"), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        panel.addView(saveSrtButton)
         val dialog = android.app.AlertDialog.Builder(this).setTitle("AI Auto Captions • Gemini").setView(panel).setNegativeButton("Close", null).create()
         dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "Generate", null as android.content.DialogInterface.OnClickListener?)
         dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Copy SRT", null as android.content.DialogInterface.OnClickListener?)
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (geminiApiKey.isNullOrBlank()) {
+                    showGeminiKeyDialog { dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick() }
+                    return@setOnClickListener
+                }
                 val lang = language.selectedItem.toString()
                 output.text = "वीडियो प्रोसेस हो रही है… कृपया ऐप खुला रखें।"
                 Thread {
