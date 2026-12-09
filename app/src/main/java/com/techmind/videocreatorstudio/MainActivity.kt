@@ -19,6 +19,14 @@ import android.widget.TextView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import android.widget.Toast
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.graphics.Typeface
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.TextOverlay
 import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -37,9 +45,26 @@ import javax.crypto.spec.GCMParameterSpec
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 
+private data class SrtCue(val startMs: Long, val endMs: Long, val text: String)
+
+private class TimedSrtOverlay(private val cues: List<SrtCue>) : TextOverlay() {
+    override fun getText(presentationTimeUs: Long): SpannableString {
+        val timeMs = presentationTimeUs / 1000L
+        val cue = cues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs }
+        val value = SpannableString(cue?.text.orEmpty())
+        if (value.isNotEmpty()) {
+            value.setSpan(ForegroundColorSpan(android.graphics.Color.WHITE), 0, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            value.setSpan(BackgroundColorSpan(android.graphics.Color.argb(190, 0, 0, 0)), 0, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            value.setSpan(StyleSpan(Typeface.BOLD), 0, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return value
+    }
+}
+
 @OptIn(UnstableApi::class)
 class MainActivity : Activity() {
     private var selectedVideo: Uri? = null
+    private var subtitleCues: List<SrtCue> = emptyList()
     private val selectedClips = mutableListOf<Uri>()
     private lateinit var clipTrackContainer: LinearLayout
     private var exportedFile: File? = null
@@ -819,6 +844,21 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun parseSrt(text: String): List<SrtCue> {
+        val timePattern = Regex("""(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})\\s*-->\\s*(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})""")
+        fun toMs(h: String, m: String, sec: String, ms: String): Long =
+            (((h.toLong() * 60L + m.toLong()) * 60L + sec.toLong()) * 1000L) + ms.toLong()
+        return text.replace("\\r", "").split(Regex("\\n\\s*\\n")).mapNotNull { block ->
+            val match = timePattern.find(block) ?: return@mapNotNull null
+            val caption = block.substring(match.range.last + 1).trim()
+            if (caption.isBlank()) return@mapNotNull null
+            val g = match.groupValues
+            val start = toMs(g[1], g[2], g[3], g[4])
+            val end = toMs(g[5], g[6], g[7], g[8])
+            if (end <= start) null else SrtCue(start, end, caption)
+        }.sortedBy { it.startMs }
+    }
+
     private fun showCaptionGenerator() {
         val uri = selectedVideo
         if (uri == null) {
@@ -853,6 +893,16 @@ class MainActivity : Activity() {
                 }
             }
         }
+        val importSrtButton = actionChip("↑  IMPORT SRT FOR VIDEO EXPORT", 0xFF315A79.toInt()) {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/x-subrip", "text/plain", "application/octet-stream"))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, REQUEST_PICK_SRT)
+        }
+        panel.addView(importSrtButton)
         panel.addView(saveSrtButton)
         val dialog = android.app.AlertDialog.Builder(this).setTitle("AI Auto Captions • Gemini").setView(panel).setNegativeButton("Close", null).create()
         dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "Generate", null as android.content.DialogInterface.OnClickListener?)
@@ -873,7 +923,13 @@ class MainActivity : Activity() {
                         val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                         val prompt = "Transcribe all spoken dialogue from this video in $lang. Return subtitles as valid SRT with sequential numbers and timestamps HH:MM:SS,mmm. Do not describe visuals. If speech is absent, say No speech detected."
                         val result = geminiVideoRequest(b64, mime, prompt)
-                        runOnUiThread { output.text = result; output.setTextIsSelectable(true) }
+                        val parsedCues = parseSrt(result)
+                        runOnUiThread {
+                            output.text = result
+                            output.setTextIsSelectable(true)
+                            subtitleCues = parsedCues
+                            if (parsedCues.isNotEmpty()) status.text = "AI subtitles ready • ${parsedCues.size} cues will be burned into the next trimmed export."
+                        }
                     } catch (e: Exception) { runOnUiThread { output.text = "Caption error: " + (e.message ?: "Unknown error") } }
                 }.start()
             }
@@ -1590,6 +1646,22 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
     @Deprecated("Deprecated Android picker callback retained for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_SRT && resultCode == RESULT_OK) {
+            val srtUri = data?.data ?: return
+            try {
+                try { contentResolver.takePersistableUriPermission(srtUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
+                val rawSrt = contentResolver.openInputStream(srtUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw Exception("SRT file could not be read.")
+                val parsed = parseSrt(rawSrt)
+                if (parsed.isEmpty()) throw Exception("Valid SRT cues were not found. Check timestamps and subtitle text.")
+                subtitleCues = parsed
+                status.text = "SRT loaded • ${parsed.size} subtitle cues will be burned into the next trimmed export."
+                Toast.makeText(this, "SRT loaded: ${parsed.size} subtitles", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "SRT import failed: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if ((requestCode == REQUEST_PICK_VIDEO || requestCode == REQUEST_CAPTURE_VIDEO) && resultCode == RESULT_OK) {
             val picked = mutableListOf<Uri>()
             data?.clipData?.let { clips ->
@@ -1683,10 +1755,19 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             3 -> 2160
             else -> 0
         }
-        val videoEffects = if (selectedHeight > 0 && videoWidth > 0 && videoHeight > 0) {
-            listOf(Presentation.createForHeight(selectedHeight))
-        } else {
-            emptyList()
+        val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+        if (selectedHeight > 0 && videoWidth > 0 && videoHeight > 0) {
+            videoEffects.add(Presentation.createForHeight(selectedHeight))
+        }
+        if (subtitleCues.isNotEmpty()) {
+            val clipStartMs = (startSeconds * 1000.0).toLong()
+            val clipEndMs = (endSeconds * 1000.0).toLong()
+            val clipCues = subtitleCues.mapNotNull { cue ->
+                val from = maxOf(cue.startMs, clipStartMs)
+                val to = minOf(cue.endMs, clipEndMs)
+                if (to <= from) null else SrtCue(from - clipStartMs, to - clipStartMs, cue.text)
+            }
+            if (clipCues.isNotEmpty()) videoEffects.add(OverlayEffect(listOf(TimedSrtOverlay(clipCues))))
         }
         val editedItem = EditedMediaItem.Builder(mediaItem)
             .setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked)
@@ -1841,5 +1922,5 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         startActivity(Intent.createChooser(intent, "Share trimmed video"))
     }
 
-    companion object { private const val REQUEST_PICK_VIDEO = 1001; private const val REQUEST_CAPTURE_VIDEO = 1002 }
+    companion object { private const val REQUEST_PICK_VIDEO = 1001; private const val REQUEST_CAPTURE_VIDEO = 1002; private const val REQUEST_PICK_SRT = 1003 }
 }
