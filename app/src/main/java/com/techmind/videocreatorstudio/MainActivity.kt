@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -45,6 +47,19 @@ class MainActivity : Activity() {
     private lateinit var splitButton: Button
     private lateinit var playPauseButton: Button
     private lateinit var timelineSeekBar: SeekBar
+    private lateinit var timelineTime: TextView
+    private val timelineHandler = Handler(Looper.getMainLooper())
+    private val timelineTicker = object : Runnable {
+        override fun run() {
+            val player = videoPlayer
+            if (player != null && durationMs > 0L) {
+                val position = player.currentPosition.coerceIn(0L, durationMs)
+                if (!timelineSeekBar.isPressed) timelineSeekBar.progress = (position * 1000L / durationMs).toInt()
+                timelineTime.text = formatTime(position) + " / " + formatTime(durationMs)
+            }
+            timelineHandler.postDelayed(this, 250L)
+        }
+    }
     private val splitFiles = mutableListOf<File>()
     private var splitCount = 2
     private var splitDurationMs = 0L
@@ -137,6 +152,8 @@ class MainActivity : Activity() {
         workspace.addView(transport)
         workspace.addView(gap(8))
         workspace.addView(label("TIMELINE • DRAG TO SEEK", 11f, 0xFF9EABC9.toInt(), true))
+        timelineTime = label("00:00 / 00:00", 12f, 0xFFE1E7F5.toInt(), true)
+        workspace.addView(timelineTime)
         timelineSeekBar = SeekBar(this).apply {
             max = 1000
             progress = 0
@@ -153,6 +170,19 @@ class MainActivity : Activity() {
             })
         }
         workspace.addView(timelineSeekBar)
+        workspace.addView(gap(6))
+        val markRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        markRow.addView(actionChip("Set IN point", 0xFF315A79.toInt()) {
+            val seconds = (videoPlayer?.currentPosition ?: 0L) / 1000.0
+            startInput.setText(String.format(Locale.US, "%.2f", seconds))
+            Toast.makeText(this@MainActivity, "Trim start set.", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
+        markRow.addView(actionChip("Set OUT point", 0xFF315A79.toInt()) {
+            val seconds = (videoPlayer?.currentPosition ?: 0L) / 1000.0
+            endInput.setText(String.format(Locale.US, "%.2f", seconds))
+            Toast.makeText(this@MainActivity, "Trim end set.", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        workspace.addView(markRow)
         workspace.addView(gap(10))
         workspace.addView(label("TRIM RANGE • SECONDS", 11f, 0xFF9EABC9.toInt(), true))
         val fields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -191,6 +221,7 @@ class MainActivity : Activity() {
         scroll.addView(body)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(page)
+        timelineHandler.post(timelineTicker)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -214,11 +245,13 @@ class MainActivity : Activity() {
             addView(label(icon, 23f, -1, true)); addView(label(title, 14f, -1, true))
             addView(label(sub, 10f, 0xFFE0E6F4.toInt()))
         }
-    private fun actionChip(title: String, color: Int, action: () -> Unit) = Button(this).apply {
+    private fun actionChip(title: String, color: Int, action: () -> Unit, params: LinearLayout.LayoutParams? = null) = Button(this).apply {
         text = title; isAllCaps = false; textSize = 14f; setTextColor(-1)
         background = rounded(color, 14); setPadding(dp(12), dp(5), dp(12), dp(5))
-        layoutParams = LinearLayout.LayoutParams(-1, dp(50)); setOnClickListener { action() }
+        layoutParams = params ?: LinearLayout.LayoutParams(-1, dp(50)); setOnClickListener { action() }
     }
+    private fun formatTime(ms: Long): String = String.format(Locale.US, "%02d:%02d", ms / 60000L, (ms / 1000L) % 60L)
+
     private fun showComing(feature: String) {
         Toast.makeText(this, "$feature is planned for a later development stage.", Toast.LENGTH_LONG).show()
     }
@@ -262,6 +295,7 @@ class MainActivity : Activity() {
                             videoHeight = size.height
                             endInput.setText(String.format(Locale.US, "%.2f", durationMs / 1000.0))
                             timelineSeekBar.progress = 0
+                            timelineTime.text = "00:00 / " + formatTime(durationMs)
                             exportButton.isEnabled = durationMs > 0L
                             splitButton.isEnabled = durationMs > 0L
                             status.text = "Video ready • " + String.format(Locale.US, "%.1f", durationMs / 1000.0) + " sec • " + videoWidth + "×" + videoHeight
@@ -285,6 +319,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        timelineHandler.removeCallbacks(timelineTicker)
         videoPlayer?.release()
         videoPlayer = null
         super.onDestroy()
