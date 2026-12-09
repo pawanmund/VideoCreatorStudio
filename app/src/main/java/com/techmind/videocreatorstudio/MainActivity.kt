@@ -1048,7 +1048,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         }
         try {
             val items = selectedClips.map { clipUri -> EditedMediaItem.Builder(MediaItem.fromUri(clipUri)).build() }
-            val sequence = androidx.media3.transformer.EditedMediaItemSequence.withAudioAndVideoFrom(items)
+            val sequence = androidx.media3.transformer.EditedMediaItemSequence.Builder(items).build()
             val composition = androidx.media3.transformer.Composition.Builder(sequence).build()
             val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
             val output = File(dir, "Joined_" + System.currentTimeMillis() + ".mp4")
