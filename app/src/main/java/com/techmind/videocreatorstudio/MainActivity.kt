@@ -104,6 +104,7 @@ class MainActivity : Activity() {
         }
     }
     private val splitFiles = mutableListOf<File>()
+    private var lastShortExports: List<File> = emptyList()
     private var splitCount = 2
     private var splitDurationMs = 0L
     private var splitOutputDir: File? = null
@@ -1203,8 +1204,9 @@ class MainActivity : Activity() {
     private fun exportSuggestedShorts(videoUri: Uri, ranges: List<Pair<Long, Long>>, index: Int, outputs: MutableList<File>) {
         if (index >= ranges.size) {
             exportedFile = outputs.lastOrNull()
+            lastShortExports = outputs.toList()
             exportButton.isEnabled = true
-            status.text = "${outputs.size} suggested Shorts exported to Movies/TechMindAI."
+            status.text = "${outputs.size} suggested Shorts exported. Use Save to Gallery to copy all parts to Movies/TechMindAI."
             Toast.makeText(this, "${outputs.size} Shorts exported successfully.", Toast.LENGTH_LONG).show()
             return
         }
@@ -2208,8 +2210,9 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
     }
 
     private fun saveExportedVideoToGallery() {
-        val file = exportedFile
-        if (file == null || !file.exists()) {
+        val latest = exportedFile
+        val files = if (latest != null && lastShortExports.lastOrNull() == latest) lastShortExports else listOfNotNull(latest)
+        if (files.isEmpty() || files.any { !it.exists() }) {
             Toast.makeText(this, "पहले वीडियो export करें।", Toast.LENGTH_SHORT).show()
             return
         }
@@ -2218,30 +2221,38 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             return
         }
         Thread {
-            var insertedUri: Uri? = null
+            var saved = 0
             try {
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, file.name)
-                    put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/TechMindAI")
-                    put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
-                }
                 val collection = android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                insertedUri = contentResolver.insert(collection, values) ?: throw Exception("Gallery में file entry नहीं बन पाई।")
-                contentResolver.openOutputStream(insertedUri!!)?.use { output ->
-                    file.inputStream().use { input -> input.copyTo(output) }
-                } ?: throw Exception("Gallery output stream नहीं खुला।")
-                val ready = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Video.Media.IS_PENDING, 0)
+                files.forEach { file ->
+                    var insertedUri: Uri? = null
+                    try {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                            put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                            put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/TechMindAI")
+                            put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
+                        }
+                        insertedUri = contentResolver.insert(collection, values) ?: throw Exception("Gallery entry नहीं बन पाई: ${file.name}")
+                        contentResolver.openOutputStream(insertedUri!!)?.use { output ->
+                            file.inputStream().use { input -> input.copyTo(output) }
+                        } ?: throw Exception("Gallery output stream नहीं खुला: ${file.name}")
+                        val ready = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Video.Media.IS_PENDING, 0)
+                        }
+                        contentResolver.update(insertedUri!!, ready, null, null)
+                        saved++
+                    } catch (e: Exception) {
+                        insertedUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
+                        throw e
+                    }
                 }
-                contentResolver.update(insertedUri!!, ready, null, null)
                 runOnUiThread {
-                    Toast.makeText(this, "Gallery में save हो गया: Movies/TechMindAI", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "${saved} video(s) Gallery में save हुए: Movies/TechMindAI", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
-                insertedUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
                 runOnUiThread {
-                    Toast.makeText(this, "Gallery save failed: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Gallery save: ${saved} saved; error: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
