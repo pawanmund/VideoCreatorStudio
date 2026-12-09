@@ -1216,8 +1216,25 @@ class MainActivity : Activity() {
             .setEndPositionMs(endMs)
             .build()
         val item = MediaItem.Builder().setUri(videoUri).setClippingConfiguration(clipping).build()
+        val shortEffects = mutableListOf<androidx.media3.common.Effect>()
+        val selectedHeight = if (::resolutionSpinner.isInitialized) when (resolutionSpinner.selectedItemPosition) {
+            1 -> 720
+            2 -> 1080
+            3 -> 2160
+            else -> 0
+        } else 0
+        if (selectedHeight > 0) shortEffects.add(Presentation.createForHeight(selectedHeight))
+        if (subtitleCues.isNotEmpty()) {
+            val shortCues = subtitleCues.mapNotNull { cue ->
+                val from = maxOf(cue.startMs, startMs)
+                val to = minOf(cue.endMs, endMs)
+                if (to <= from) null else SrtCue(from - startMs, to - startMs, cue.text)
+            }
+            if (shortCues.isNotEmpty()) shortEffects.add(OverlayEffect(listOf(TimedSrtOverlay(shortCues))))
+        }
         val edited = EditedMediaItem.Builder(item)
             .setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked)
+            .setEffects(Effects(emptyList(), shortEffects))
             .build()
         val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
         val output = File(dir, "Short_${index + 1}_${System.currentTimeMillis()}.mp4")
