@@ -411,7 +411,7 @@ class MainActivity : Activity() {
             "Storyboard & Shot List", "Thumbnail Design Guide", "Auto Caption Workflow",
             "Photo Enhancement", "Background Removal", "Image-to-Video",
             "AI Voice-over", "Noise Cleanup", "Music & Beat Ideas",
-            "Long Video to Shorts", "Video Summary", "Translation & Dub"
+            "Long Video to Shorts", "Video Summary", "Translation & Dub", "Generate AI Image • Stability", "AI Voice • ElevenLabs"
         )
         android.app.AlertDialog.Builder(this)
             .setTitle("✦ AI CREATOR STUDIO")
@@ -431,6 +431,8 @@ class MainActivity : Activity() {
                     showVoiceoverGenerator()
                     return@setItems
                 }
+                if (index == 15) { showStabilityImageDialog(); return@setItems }
+                if (index == 16) { showElevenLabsDialog(); return@setItems }
                 val localHelp = when (index) {
                     0 -> "Write a short-video script with a hook, scene sequence and ending. AI service connection is required for automatic generation."
                     1 -> "Create caption and hashtag ideas for Facebook Reels and YouTube Shorts. AI service connection is required for automatic suggestions."
@@ -985,6 +987,98 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
     }
     private fun exportCombinedClips() {
         Toast.makeText(this, "Multi-clip export अभी इस build में उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+    }
+
+
+    private fun showStabilityImageDialog() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val prompt = EditText(this).apply { hint = "Describe image (Hindi or English)"; minLines = 3 }
+        val key = EditText(this).apply { hint = "Stability AI API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setSingleLine(true) }
+        val model = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("core", "ultra")); }
+        panel.addView(label("IMAGE PROMPT",12f,0xFFFF4FA3.toInt(),true)); panel.addView(prompt)
+        panel.addView(label("QUALITY",12f,0xFF20D9C2.toInt(),true)); panel.addView(model)
+        panel.addView(label("STABILITY API KEY",12f,0xFF20D9C2.toInt(),true)); panel.addView(key)
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Stability AI • Image Generator").setView(panel).setNegativeButton("Cancel",null).create()
+        dialog.setButton(-1,"Generate",null as android.content.DialogInterface.OnClickListener?)
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                val p=prompt.text.toString().trim(); val k=key.text.toString().trim()
+                if(p.isBlank() || k.isBlank()){ Toast.makeText(this,"Prompt aur API key dono bharein.",Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                dialog.getButton(-1).isEnabled=false
+                Thread {
+                    try {
+                        val boundary="----TechMind"+System.currentTimeMillis()
+                        val url=java.net.URL("https://api.stability.ai/v2beta/stable-image/generate/"+model.selectedItem.toString())
+                        val c=url.openConnection() as java.net.HttpURLConnection
+                        c.requestMethod="POST"; c.connectTimeout=30000; c.readTimeout=120000; c.doOutput=true
+                        c.setRequestProperty("Authorization","Bearer "+k); c.setRequestProperty("Accept","image/*")
+                        c.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary)
+                        c.outputStream.use { out ->
+                            fun field(n:String,v:String) { out.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+n+"\"\r\n\r\n"+v+"\r\n").toByteArray(Charsets.UTF_8)) }
+                            field("prompt",p); field("output_format","png"); field("aspect_ratio","9:16")
+                            out.write(("--"+boundary+"--\r\n").toByteArray(Charsets.UTF_8))
+                        }
+                        val code=c.responseCode
+                        if(code !in 200..299) throw Exception("Stability API $code: "+(c.errorStream?.bufferedReader()?.use{it.readText()} ?: "Request failed").take(300))
+                        val bytes=c.inputStream.use{it.readBytes()}; c.disconnect()
+                        if(bytes.isEmpty()) throw Exception("Image response empty")
+                        val dir=File(getExternalFilesDir(Environment.DIRECTORY_PICTURES),"TechMindAI").apply{mkdirs()}
+                        val file=File(dir,"AI_Image_"+System.currentTimeMillis()+".png"); file.writeBytes(bytes)
+                        runOnUiThread {
+                            Toast.makeText(this,"Image saved: "+file.name,Toast.LENGTH_LONG).show()
+                            val uri=FileProvider.getUriForFile(this,packageName+".provider",file)
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="image/png";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)},"Share AI image"))
+                            dialog.dismiss()
+                        }
+                    } catch(e:Exception) { runOnUiThread { dialog.getButton(-1).isEnabled=true; Toast.makeText(this,"Image generation failed: "+(e.message ?: "Error"),Toast.LENGTH_LONG).show() } }
+                }.start()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showElevenLabsDialog() {
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
+        val text=EditText(this).apply{hint="Voice-over text";minLines=3}
+        val voice=EditText(this).apply{hint="Voice ID (e.g. JBFqnCBsd6RMkjVDRZzb)";setSingleLine(true);setText("JBFqnCBsd6RMkjVDRZzb")}
+        val key=EditText(this).apply{hint="ElevenLabs API key";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;setSingleLine(true)}
+        val model=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,arrayOf("eleven_multilingual_v2","eleven_flash_v2_5","eleven_v3"))}
+        panel.addView(label("TEXT",12f,0xFFFF4FA3.toInt(),true));panel.addView(text)
+        panel.addView(label("VOICE ID",12f,0xFF20D9C2.toInt(),true));panel.addView(voice)
+        panel.addView(label("MODEL",12f,0xFF20D9C2.toInt(),true));panel.addView(model)
+        panel.addView(label("ELEVENLABS API KEY",12f,0xFF20D9C2.toInt(),true));panel.addView(key)
+        val dialog=android.app.AlertDialog.Builder(this).setTitle("ElevenLabs • AI Voice").setView(panel).setNegativeButton("Cancel",null).create()
+        dialog.setButton(-1,"Generate MP3",null as android.content.DialogInterface.OnClickListener?)
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                val t=text.text.toString().trim();val v=voice.text.toString().trim();val k=key.text.toString().trim()
+                if(t.isBlank()||v.isBlank()||k.isBlank()){Toast.makeText(this,"Text, Voice ID aur API key bharein.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
+                dialog.getButton(-1).isEnabled=false
+                Thread {
+                    try {
+                        val url=java.net.URL("https://api.elevenlabs.io/v1/text-to-speech/"+java.net.URLEncoder.encode(v,"UTF-8")+"?output_format=mp3_44100_128")
+                        val c=url.openConnection() as java.net.HttpURLConnection
+                        c.requestMethod="POST";c.connectTimeout=30000;c.readTimeout=120000;c.doOutput=true
+                        c.setRequestProperty("xi-api-key",k);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","audio/mpeg")
+                        val body=org.json.JSONObject().put("text",t).put("model_id",model.selectedItem.toString()).toString()
+                        c.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}
+                        val code=c.responseCode
+                        if(code !in 200..299) throw Exception("ElevenLabs API $code: "+(c.errorStream?.bufferedReader()?.use{it.readText()} ?: "Request failed").take(300))
+                        val bytes=c.inputStream.use{it.readBytes()};c.disconnect()
+                        if(bytes.isEmpty())throw Exception("Audio response empty")
+                        val dir=File(getExternalFilesDir(Environment.DIRECTORY_MUSIC),"TechMindAI").apply{mkdirs()}
+                        val file=File(dir,"Voice_"+System.currentTimeMillis()+".mp3");file.writeBytes(bytes)
+                        runOnUiThread {
+                            Toast.makeText(this,"MP3 saved: "+file.name,Toast.LENGTH_LONG).show()
+                            val uri=FileProvider.getUriForFile(this,packageName+".provider",file)
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="audio/mpeg";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)},"Share AI voice"))
+                            dialog.dismiss()
+                        }
+                    }catch(e:Exception){runOnUiThread{dialog.getButton(-1).isEnabled=true;Toast.makeText(this,"Voice generation failed: "+(e.message ?: "Error"),Toast.LENGTH_LONG).show()}}
+                }.start()
+            }
+        }
+        dialog.show()
     }
 
     private fun showComing(feature: String) {
