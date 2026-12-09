@@ -845,10 +845,10 @@ class MainActivity : Activity() {
     }
 
     private fun parseSrt(text: String): List<SrtCue> {
-        val timePattern = Regex("""(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})\\s*-->\\s*(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})""")
+        val timePattern = Regex("""(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})""")
         fun toMs(h: String, m: String, sec: String, ms: String): Long =
             (((h.toLong() * 60L + m.toLong()) * 60L + sec.toLong()) * 1000L) + ms.toLong()
-        return text.replace("\\r", "").split(Regex("\\n\\s*\\n")).mapNotNull { block ->
+        return text.replace("\r", "").split(Regex("\n\\s*\n")).mapNotNull { block ->
             val match = timePattern.find(block) ?: return@mapNotNull null
             val caption = block.substring(match.range.last + 1).trim()
             if (caption.isBlank()) return@mapNotNull null
