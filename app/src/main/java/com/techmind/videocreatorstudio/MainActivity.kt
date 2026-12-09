@@ -1041,7 +1041,47 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         }
     }
     private fun exportCombinedClips() {
-        Toast.makeText(this, "Multi-clip export अभी इस build में उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+        if (selectedClips.size < 2) {
+            Toast.makeText(this, "कम से कम 2 वीडियो चुनें।", Toast.LENGTH_SHORT).show()
+            openVideoPicker()
+            return
+        }
+        try {
+            val items = selectedClips.map { clipUri -> EditedMediaItem.Builder(MediaItem.fromUri(clipUri)).build() }
+            val sequence = androidx.media3.transformer.EditedMediaItemSequence.withAudioAndVideoFrom(items)
+            val composition = androidx.media3.transformer.Composition.Builder(sequence).build()
+            val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
+            val output = File(dir, "Joined_" + System.currentTimeMillis() + ".mp4")
+            exportButton.isEnabled = false
+            status.text = "Joining " + selectedClips.size + " clips… Please keep the app open."
+            transformer = Transformer.Builder(this)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
+                        runOnUiThread {
+                            exportedFile = output
+                            exportButton.isEnabled = true
+                            status.text = "Joined video exported • " + output.name
+                            Toast.makeText(this@MainActivity, "All clips joined successfully.", Toast.LENGTH_LONG).show()
+                            val uri = FileProvider.getUriForFile(this@MainActivity, packageName + ".provider", output)
+                            val share = Intent(Intent.ACTION_SEND).apply { type = "video/mp4"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                            startActivity(Intent.createChooser(share, "Share joined video"))
+                        }
+                    }
+                    override fun onError(composition: androidx.media3.transformer.Composition, exportResult: ExportResult, exportException: ExportException) {
+                        runOnUiThread {
+                            exportButton.isEnabled = true
+                            status.text = "Join failed: " + (exportException.message ?: "Unknown error")
+                            Toast.makeText(this@MainActivity, status.text, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                })
+                .build()
+            transformer?.start(composition, output.absolutePath)
+        } catch (e: Exception) {
+            exportButton.isEnabled = true
+            status.text = "Could not start clip join: " + (e.message ?: "Unknown error")
+            Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+        }
     }
 
 
