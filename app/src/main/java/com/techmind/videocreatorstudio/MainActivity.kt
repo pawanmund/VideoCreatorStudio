@@ -67,6 +67,10 @@ class MainActivity : Activity() {
     private var selectedVideo: Uri? = null
     private var subtitleCues: List<SrtCue> = emptyList()
     private var pendingNoiseCleanupKey: String = ""
+    private var imageVideoPrompt = ""
+    private var imageVideoKey = ""
+    private var imageVideoModel = "seedance2_5"
+    private var imageVideoRatio = "720:1280"
     private var noiseCleanupDialog: android.app.AlertDialog? = null
     private val selectedClips = mutableListOf<Uri>()
     private lateinit var clipTrackContainer: LinearLayout
@@ -469,7 +473,7 @@ class MainActivity : Activity() {
                     return@setItems
                 }
                 if (index == 7) { startActivity(Intent(this, PhotoStudioActivity::class.java)); return@setItems }
-                if (index == 8) { showRunwayVideoDialog(); return@setItems }
+                if (index == 8) { showRunwayImageToVideoDialog(); return@setItems }
                 if (index == 11) { showRunwayMusicDialog(); return@setItems }
                 if (index == 12) { showLongVideoShorts(); return@setItems }
                 if (index == 13) { showVideoSummary(); return@setItems }
@@ -1578,6 +1582,91 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         dialog.show()
     }
 
+    private fun showRunwayImageToVideoDialog() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val prompt = EditText(this).apply { hint = "Describe photo motion"; minLines = 3 }
+        val key = EditText(this).apply { hint = "Runway API key"; inputType = 129; setSingleLine(true) }
+        val model = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("seedance2_5", "gen4.5", "gen4_turbo")) }
+        val ratio = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Portrait 9:16", "Landscape 16:9")) }
+        panel.addView(label("PHOTO TO VIDEO • RUNWAY", 12f, 0xFFFF4FA3.toInt(), true))
+        panel.addView(prompt); panel.addView(model); panel.addView(ratio); panel.addView(key)
+        panel.addView(label("Photo max 5 MB. Paid API credits may be used.", 10f, 0xFFB8AFC8.toInt()))
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Image to Video").setView(panel).setNegativeButton("Cancel", null).setPositiveButton("Choose Photo", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                val p = prompt.text.toString().trim()
+                val k = key.text.toString().trim()
+                if (p.isBlank() || p.length > 1000) { prompt.error = "Enter 1–1000 characters"; return@setOnClickListener }
+                if (k.isBlank()) { key.error = "Runway key required"; return@setOnClickListener }
+                imageVideoPrompt = p
+                imageVideoKey = k
+                imageVideoModel = model.selectedItem.toString()
+                imageVideoRatio = if (ratio.selectedItemPosition == 0) "720:1280" else "1280:720"
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) }
+                startActivityForResult(pick, REQUEST_PICK_IMAGE_TO_VIDEO)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun generateImageToVideo(uri: Uri) {
+        val key = imageVideoKey
+        val prompt = imageVideoPrompt
+        val model = imageVideoModel
+        val ratio = imageVideoRatio
+        imageVideoKey = ""; imageVideoPrompt = ""
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Photo could not be read")
+                if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) throw Exception("Choose a photo up to 5 MB")
+                val mime = contentResolver.getType(uri)?.takeIf { it == "image/png" || it == "image/jpeg" || it == "image/webp" } ?: "image/jpeg"
+                val dataUri = "data:" + mime + ";base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                val body = org.json.JSONObject().put("model", model).put("promptImage", dataUri).put("promptText", prompt).put("ratio", ratio).put("duration", 5)
+                val c = (java.net.URL("https://api.dev.runwayml.com/v1/image_to_video").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 30000; readTimeout = 60000; doOutput = true
+                    setRequestProperty("Authorization", "Bearer " + key); setRequestProperty("X-Runway-Version", "2024-11-06"); setRequestProperty("Content-Type", "application/json")
+                }
+                c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = c.responseCode
+                val response = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                c.disconnect()
+                if (code !in 200..299) throw Exception("Runway API " + code + ": " + response.take(300))
+                val id = org.json.JSONObject(response).optString("id")
+                if (id.isBlank()) throw Exception("Runway task ID missing")
+                var state = "PENDING"; var videoUrl = ""; var failure = ""
+                for (attempt in 0 until 120) {
+                    Thread.sleep(5000L)
+                    val check = (java.net.URL("https://api.dev.runwayml.com/v1/tasks/" + id).openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "GET"; connectTimeout = 20000; readTimeout = 30000
+                        setRequestProperty("Authorization", "Bearer " + key); setRequestProperty("X-Runway-Version", "2024-11-06")
+                    }
+                    val statusCode = check.responseCode
+                    val result = (if (statusCode in 200..299) check.inputStream else check.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    check.disconnect()
+                    if (statusCode !in 200..299) throw Exception("Task check failed: " + result.take(250))
+                    val task = org.json.JSONObject(result)
+                    state = task.optString("status", "UNKNOWN").uppercase(Locale.US)
+                    if (state == "SUCCEEDED") { videoUrl = task.optJSONArray("output")?.optString(0).orEmpty(); break }
+                    if (state == "FAILED") { failure = task.optJSONObject("failure")?.optString("message").orEmpty(); break }
+                }
+                if (state != "SUCCEEDED" || videoUrl.isBlank()) throw Exception(failure.ifBlank { "Task pending or output unavailable: " + id })
+                val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
+                val output = File(dir, "ImageToVideo_" + System.currentTimeMillis() + ".mp4")
+                java.net.URL(videoUrl).openStream().use { input -> output.outputStream().use { out -> input.copyTo(out) } }
+                runOnUiThread {
+                    exportedFile = output
+                    status.text = "Image-to-video ready: " + output.name
+                    Toast.makeText(this, "AI video generated from photo.", Toast.LENGTH_LONG).show()
+                    val outUri = FileProvider.getUriForFile(this, packageName + ".provider", output)
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "video/mp4"; putExtra(Intent.EXTRA_STREAM, outUri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Share AI video"))
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Image-to-video failed: " + (e.message ?: "Error"); Toast.makeText(this, status.text, Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
     private fun showRunwayVideoDialog() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
         val prompt = EditText(this).apply {
@@ -1788,6 +1877,12 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
     @Deprecated("Deprecated Android picker callback retained for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_IMAGE_TO_VIDEO && resultCode == RESULT_OK) {
+            val imageUri = data?.data ?: return
+            try { contentResolver.takePersistableUriPermission(imageUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
+            generateImageToVideo(imageUri)
+            return
+        }
         if (requestCode == REQUEST_PICK_AUDIO && resultCode == RESULT_OK) {
             val audioUri = data?.data ?: return
             try { contentResolver.takePersistableUriPermission(audioUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
@@ -2082,5 +2177,5 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         startActivity(Intent.createChooser(intent, "Share trimmed video"))
     }
 
-    companion object { private const val REQUEST_PICK_VIDEO = 1001; private const val REQUEST_CAPTURE_VIDEO = 1002; private const val REQUEST_PICK_SRT = 1003; private const val REQUEST_PICK_AUDIO = 1004 }
+    companion object { private const val REQUEST_PICK_VIDEO = 1001; private const val REQUEST_CAPTURE_VIDEO = 1002; private const val REQUEST_PICK_SRT = 1003; private const val REQUEST_PICK_AUDIO = 1004; private const val REQUEST_PICK_IMAGE_TO_VIDEO = 1005 }
 }
