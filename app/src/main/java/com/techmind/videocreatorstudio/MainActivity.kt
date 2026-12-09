@@ -1004,11 +1004,12 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             dialog.getButton(-1).setOnClickListener {
                 val p=prompt.text.toString().trim(); val k=key.text.toString().trim()
                 if(p.isBlank() || k.isBlank()){ Toast.makeText(this,"Prompt aur API key dono bharein.",Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                val quality=model.selectedItem.toString()
                 dialog.getButton(-1).isEnabled=false
                 Thread {
                     try {
                         val boundary="----TechMind"+System.currentTimeMillis()
-                        val url=java.net.URL("https://api.stability.ai/v2beta/stable-image/generate/"+model.selectedItem.toString())
+                        val url=java.net.URL("https://api.stability.ai/v2beta/stable-image/generate/"+quality)
                         val c=url.openConnection() as java.net.HttpURLConnection
                         c.requestMethod="POST"; c.connectTimeout=30000; c.readTimeout=120000; c.doOutput=true
                         c.setRequestProperty("Authorization","Bearer "+k); c.setRequestProperty("Accept","image/*")
@@ -1053,6 +1054,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             dialog.getButton(-1).setOnClickListener {
                 val t=text.text.toString().trim();val v=voice.text.toString().trim();val k=key.text.toString().trim()
                 if(t.isBlank()||v.isBlank()||k.isBlank()){Toast.makeText(this,"Text, Voice ID aur API key bharein.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
+                val modelId=model.selectedItem.toString()
                 dialog.getButton(-1).isEnabled=false
                 Thread {
                     try {
@@ -1060,7 +1062,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                         val c=url.openConnection() as java.net.HttpURLConnection
                         c.requestMethod="POST";c.connectTimeout=30000;c.readTimeout=120000;c.doOutput=true
                         c.setRequestProperty("xi-api-key",k);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","audio/mpeg")
-                        val body=org.json.JSONObject().put("text",t).put("model_id",model.selectedItem.toString()).toString()
+                        val body=org.json.JSONObject().put("text",t).put("model_id",modelId).toString()
                         c.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}
                         val code=c.responseCode
                         if(code !in 200..299) throw Exception("ElevenLabs API $code: "+(c.errorStream?.bufferedReader()?.use{it.readText()} ?: "Request failed").take(300))
