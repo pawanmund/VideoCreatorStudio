@@ -172,16 +172,16 @@ class MainActivity : Activity() {
         workspace.addView(timelineSeekBar)
         workspace.addView(gap(6))
         val markRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        markRow.addView(actionChip("Set IN point", 0xFF315A79.toInt()) {
+        markRow.addView(actionChip("Set IN point", 0xFF315A79.toInt(), LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) }) {
             val seconds = (videoPlayer?.currentPosition ?: 0L) / 1000.0
             startInput.setText(String.format(Locale.US, "%.2f", seconds))
             Toast.makeText(this@MainActivity, "Trim start set.", Toast.LENGTH_SHORT).show()
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
-        markRow.addView(actionChip("Set OUT point", 0xFF315A79.toInt()) {
+        })
+        markRow.addView(actionChip("Set OUT point", 0xFF315A79.toInt(), LinearLayout.LayoutParams(0, dp(46), 1f)) {
             val seconds = (videoPlayer?.currentPosition ?: 0L) / 1000.0
             endInput.setText(String.format(Locale.US, "%.2f", seconds))
             Toast.makeText(this@MainActivity, "Trim end set.", Toast.LENGTH_SHORT).show()
-        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        })
         workspace.addView(markRow)
         workspace.addView(gap(10))
         workspace.addView(label("TRIM RANGE • SECONDS", 11f, 0xFF9EABC9.toInt(), true))
@@ -245,7 +245,7 @@ class MainActivity : Activity() {
             addView(label(icon, 23f, -1, true)); addView(label(title, 14f, -1, true))
             addView(label(sub, 10f, 0xFFE0E6F4.toInt()))
         }
-    private fun actionChip(title: String, color: Int, action: () -> Unit, params: LinearLayout.LayoutParams? = null) = Button(this).apply {
+    private fun actionChip(title: String, color: Int, params: LinearLayout.LayoutParams? = null, action: () -> Unit) = Button(this).apply {
         text = title; isAllCaps = false; textSize = 14f; setTextColor(-1)
         background = rounded(color, 14); setPadding(dp(12), dp(5), dp(12), dp(5))
         layoutParams = params ?: LinearLayout.LayoutParams(-1, dp(50)); setOnClickListener { action() }
