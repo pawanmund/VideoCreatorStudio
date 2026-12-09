@@ -25,6 +25,8 @@ class PhotoStudioActivity : Activity() {
     private lateinit var brightness: SeekBar
     private lateinit var contrast: SeekBar
     private lateinit var saturation: SeekBar
+    private lateinit var warmth: SeekBar
+    private lateinit var tint: SeekBar
     private lateinit var status: TextView
     private lateinit var sizeChoice: Spinner
     private lateinit var filterChoice: Spinner
@@ -69,6 +71,8 @@ class PhotoStudioActivity : Activity() {
         brightness = addSlider(page, "Brightness", 0, 200, 100)
         contrast = addSlider(page, "Contrast", 0, 200, 100)
         saturation = addSlider(page, "Saturation", 0, 200, 100)
+        warmth = addSlider(page, "Warmth", 0, 200, 100)
+        tint = addSlider(page, "Tint", 0, 200, 100)
         val filterLabel = TextView(this).apply { text = "Photo filters"; textSize = 16f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")); setPadding(0, 10, 0, 4) }
         filterChoice = Spinner(this).apply {
             adapter = ArrayAdapter(this@PhotoStudioActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -105,7 +109,12 @@ class PhotoStudioActivity : Activity() {
         page.addView(contrast)
         page.addView(TextView(this).apply { text = "Saturation"; textSize = 14f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")) })
         page.addView(saturation)
-        page.addView(qualityLabel)
+        page.addView(TextView(this).apply { text = "Warmth"; textSize = 14f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")) })
+        page.addView(warmth)
+        page.addView(TextView(this).apply { text = "Tint"; textSize = 14f; setTextColor(android.graphics.Color.parseColor("#F6F3FA")) })
+        page.addView(tint)
+        page.addView(filterLabel)
+        page.addView(filterChoice)
         page.addView(sizeChoice)
         page.addView(apply)
         page.addView(save)
@@ -120,7 +129,9 @@ class PhotoStudioActivity : Activity() {
             this.max = max - min
             progress = initial - min
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { }
+                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser && original != null) updatePreview()
+                }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) { }
                 override fun onStopTrackingTouch(seekBar: SeekBar?) { updatePreview() }
             })
@@ -161,6 +172,14 @@ class PhotoStudioActivity : Activity() {
             0f, 0f, 0f, 1f, 0f
         ))
         matrix.postConcat(c)
+        val warm = (warmth.progress - 100f) * 0.28f
+        val greenTint = (tint.progress - 100f) * 0.22f
+        matrix.postConcat(ColorMatrix(floatArrayOf(
+            1f, 0f, 0f, 0f, warm,
+            0f, 1f, 0f, 0f, greenTint,
+            0f, 0f, 1f, 0f, -warm,
+            0f, 0f, 0f, 1f, 0f
+        )))
         when (filterChoice.selectedItemPosition) {
             1 -> matrix.postConcat(ColorMatrix(floatArrayOf(
                 1f, 0f, 0f, 0f, 18f,
