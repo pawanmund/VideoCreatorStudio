@@ -147,7 +147,8 @@ class MainActivity : Activity() {
             rowItems.forEachIndexed { index, item ->
                 val action: () -> Unit = when (item.second) {
                     "Photo tools", "Retouch", "AI photo editor" -> ({ startActivity(Intent(this, PhotoStudioActivity::class.java)) })
-                    "Remove background", "AI generator" -> ({ openAiStudio() })
+                    "Remove background" -> ({ startActivity(Intent(this, PhotoStudioActivity::class.java)) })
+                    "AI generator" -> ({ openAiStudio() })
                     "Auto captions" -> ({
                         if (selectedVideo == null) {
                             Toast.makeText(this, "पहले वीडियो चुनें।", Toast.LENGTH_SHORT).show()
