@@ -597,7 +597,7 @@ class MainActivity : Activity() {
         val endpoint = EditText(this).apply { hint = "Custom endpoint (Azure OpenAI URL; optional)"; setSingleLine(true); setText(textAiCustomEndpoint) }
         panel.addView(gap(8)); panel.addView(label("CUSTOM API ENDPOINT (AZURE)", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(endpoint)
         panel.addView(gap(8)); panel.addView(label("API KEY", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(key)
-        panel.addView(label("Key केवल ऐप की मौजूदा session memory में रहेगी। हर provider की अपनी API limits और charges हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
+        panel.addView(label("API key Android Keystore की AES-GCM encryption से इस device पर save होगी और अगली बार ऐप खोलने पर restore होगी। Rooted/compromised device पर पूरी सुरक्षा की गारंटी नहीं; provider charges/limits लागू होंगे।", 11f, 0xFF9B9BAA.toInt()))
         android.app.AlertDialog.Builder(this).setTitle("Connect AI Provider").setView(panel)
             .setPositiveButton("Connect") { _, _ ->
                 val secret = key.text.toString().trim()
@@ -731,7 +731,7 @@ class MainActivity : Activity() {
         val input = EditText(this).apply { hint = "Paste Gemini API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setSingleLine(true) }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
         panel.addView(label("GEMINI API KEY", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(input)
-        panel.addView(label("Key केवल इस ऐप की मौजूदा session memory में रहेगी; ऐप बंद होने पर हट जाएगी। इसे चैट में साझा न करें। Gemini usage पर provider charges/limits लागू हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
+        panel.addView(label("API key Android Keystore की AES-GCM encryption से इस device पर save होगी और अगली बार ऐप खोलने पर restore होगी। इसे चैट में साझा न करें। Rooted/compromised device पर पूरी सुरक्षा की गारंटी नहीं; Gemini charges/limits लागू हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
         android.app.AlertDialog.Builder(this).setTitle("Connect Google Gemini").setView(panel)
             .setPositiveButton("Connect") { _, _ ->
                 val key = input.text.toString().trim()
