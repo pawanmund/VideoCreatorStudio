@@ -13,7 +13,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.VideoView
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem
@@ -33,7 +34,8 @@ class MainActivity : Activity() {
     private var exportedFile: File? = null
     private var transformer: Transformer? = null
     private lateinit var status: TextView
-    private lateinit var preview: VideoView
+    private lateinit var preview: PlayerView
+    private var videoPlayer: ExoPlayer? = null
     private lateinit var startInput: EditText
     private lateinit var endInput: EditText
     private lateinit var exportButton: Button
@@ -106,9 +108,12 @@ class MainActivity : Activity() {
             background = rounded(0xFF1A2338.toInt(), 18)
         }
         workspace.addView(status); workspace.addView(gap(10))
-        preview = VideoView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, dp(190))
+        videoPlayer = ExoPlayer.Builder(this).build()
+        preview = PlayerView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(220))
             setBackgroundColor(0xFF080D19.toInt())
+            useController = true
+            player = videoPlayer
         }
         workspace.addView(preview); workspace.addView(gap(12))
         workspace.addView(label("TRIM RANGE • SECONDS", 11f, 0xFF9EABC9.toInt(), true))
@@ -199,19 +204,46 @@ class MainActivity : Activity() {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: SecurityException) { }
-            preview.setVideoURI(uri)
-            preview.setOnPreparedListener { player ->
-                player.isLooping = true
-                preview.start()
-                durationMs = player.duration.toLong().coerceAtLeast(0L)
-                videoWidth = player.videoWidth
-                videoHeight = player.videoHeight
-                endInput.setText(String.format(Locale.US, "%.2f", durationMs / 1000.0))
-                exportButton.isEnabled = durationMs > 0L
-                splitButton.isEnabled = durationMs > 0L
-                status.text = "Video ready • " + String.format(Locale.US, "%.1f", durationMs / 1000.0) + " sec • " + videoWidth + "×" + videoHeight
+            status.text = "Loading video preview…"
+            videoPlayer?.apply {
+                repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+                setMediaItem(MediaItem.fromUri(uri))
+                prepare()
+                playWhenReady = true
+                addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == androidx.media3.common.Player.STATE_READY) {
+                            durationMs = duration.coerceAtLeast(0L)
+                            val size = videoSize
+                            videoWidth = size.width
+                            videoHeight = size.height
+                            endInput.setText(String.format(Locale.US, "%.2f", durationMs / 1000.0))
+                            exportButton.isEnabled = durationMs > 0L
+                            splitButton.isEnabled = durationMs > 0L
+                            status.text = "Video ready • " + String.format(Locale.US, "%.1f", durationMs / 1000.0) + " sec • " + videoWidth + "×" + videoHeight
+                        }
+                        if (playbackState == androidx.media3.common.Player.STATE_IDLE) {
+                            status.text = "Video could not be decoded. Try an MP4 (H.264) video."
+                        }
+                    }
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        status.text = "Preview error: " + (error.message ?: "Unsupported video format")
+                        Toast.makeText(this@MainActivity, "Video preview failed. Try MP4 H.264.", Toast.LENGTH_LONG).show()
+                    }
+                })
             }
         }
+    }
+
+    override fun onPause() {
+        videoPlayer?.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        videoPlayer?.release()
+        videoPlayer = null
+        super.onDestroy()
     }
 
     private fun exportTrimmedVideo() {
