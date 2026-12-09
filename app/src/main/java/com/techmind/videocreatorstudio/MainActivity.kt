@@ -30,6 +30,12 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import java.io.File
 import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 
 @OptIn(UnstableApi::class)
 class MainActivity : Activity() {
@@ -79,6 +85,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreEncryptedCredentials()
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF08090D.toInt())
@@ -603,7 +610,8 @@ class MainActivity : Activity() {
                     textAiCustomEndpoint = endpoint.text.toString().trim()
                     textAiApiKey = secret
                     if (textAiProvider == "Gemini") geminiApiKey = secret
-                    Toast.makeText(this, "$textAiProvider connected: $modelId", Toast.LENGTH_SHORT).show()
+                    persistEncryptedCredentials()
+                    Toast.makeText(this, "$textAiProvider connected • key encrypted on device", Toast.LENGTH_SHORT).show()
                     afterSave?.invoke()
                 }
             }
@@ -728,10 +736,68 @@ class MainActivity : Activity() {
             .setPositiveButton("Connect") { _, _ ->
                 val key = input.text.toString().trim()
                 if (key.isBlank()) Toast.makeText(this, "API key डालें।", Toast.LENGTH_LONG).show()
-                else { geminiApiKey = key; Toast.makeText(this, "Gemini key इस session के लिए set हुई।", Toast.LENGTH_SHORT).show(); afterSave?.invoke() }
+                else { geminiApiKey = key; textAiApiKey = key; textAiProvider = "Gemini"; persistEncryptedCredentials(); Toast.makeText(this, "Gemini key इस device पर encrypted रूप से save हुई।", Toast.LENGTH_SHORT).show(); afterSave?.invoke() }
             }
             .setNeutralButton("Get API key") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }
             .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun credentialSecretKey(): SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "TechMindAI.Credentials.v1"
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun persistEncryptedCredentials() {
+        try {
+            val data = org.json.JSONObject()
+                .put("provider", textAiProvider).put("model", textAiModel)
+                .put("endpoint", textAiCustomEndpoint)
+                .put("textKey", textAiApiKey ?: "").put("geminiKey", geminiApiKey ?: "")
+                .toString().toByteArray(Charsets.UTF_8)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, credentialSecretKey())
+            val encrypted = cipher.doFinal(data)
+            val payload = org.json.JSONObject()
+                .put("iv", android.util.Base64.encodeToString(cipher.iv, android.util.Base64.NO_WRAP))
+                .put("data", android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP))
+            getSharedPreferences("techmind_secure_credentials", MODE_PRIVATE).edit()
+                .putString("payload_v1", payload.toString()).apply()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Secure key storage unavailable: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun restoreEncryptedCredentials() {
+        try {
+            val raw = getSharedPreferences("techmind_secure_credentials", MODE_PRIVATE)
+                .getString("payload_v1", null) ?: return
+            val payload = org.json.JSONObject(raw)
+            val iv = android.util.Base64.decode(payload.getString("iv"), android.util.Base64.NO_WRAP)
+            val encrypted = android.util.Base64.decode(payload.getString("data"), android.util.Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, credentialSecretKey(), GCMParameterSpec(128, iv))
+            val data = org.json.JSONObject(String(cipher.doFinal(encrypted), Charsets.UTF_8))
+            textAiProvider = data.optString("provider", "Gemini")
+            textAiModel = data.optString("model", "gemini-2.5-flash")
+            textAiCustomEndpoint = data.optString("endpoint", "")
+            textAiApiKey = data.optString("textKey", "").takeIf { it.isNotBlank() }
+            geminiApiKey = data.optString("geminiKey", "").takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            getSharedPreferences("techmind_secure_credentials", MODE_PRIVATE).edit().remove("payload_v1").apply()
+            textAiApiKey = null
+            geminiApiKey = null
+        }
     }
 
     private fun generateWithGemini(prompt: String, done: (String) -> Unit) {
