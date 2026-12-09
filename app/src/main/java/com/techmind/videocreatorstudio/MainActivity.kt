@@ -38,7 +38,6 @@ class MainActivity : Activity() {
     private lateinit var endInput: EditText
     private lateinit var exportButton: Button
     private lateinit var resolutionSpinner: Spinner
-    private lateinit var splitButton: Button
     private lateinit var splitSpinner: Spinner
     private lateinit var splitButton: Button
     private val splitFiles = mutableListOf<File>()
