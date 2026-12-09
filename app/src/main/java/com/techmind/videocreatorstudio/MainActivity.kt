@@ -72,51 +72,88 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0B1020.toInt())
+            setBackgroundColor(0xFFF8FAFF.toInt())
         }
         val scroll = android.widget.ScrollView(this)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(24))
+            setBackgroundColor(0xFFF8FAFF.toInt())
+            setPadding(0, 0, 0, dp(24))
         }
-        body.addView(label("✦ TECHMIND  /  CREATOR STUDIO", 12f, 0xFFB7A8FF.toInt(), true))
-        body.addView(label("Create something\namazing.", 32f, -1, true))
-        body.addView(label("Your original video & photo creative workspace", 14f, 0xFFADB7D0.toInt()))
-        body.addView(gap(18))
-        val hero = LinearLayout(this).apply {
+
+        val heroHeader = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = rounded(0xFF45318F.toInt(), 22)
+            setPadding(dp(22), dp(22), dp(22), dp(24))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF1268D9.toInt(), 0xFF087DCB.toInt(), 0xFF16B8D0.toInt())
+            ).apply { cornerRadii = floatArrayOf(0f,0f,0f,0f,dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat()) }
         }
-        hero.addView(label("✦  START CREATING", 11f, 0xFFE4DDFF.toInt(), true))
-        hero.addView(label("Bring your story to life", 22f, -1, true))
-        hero.addView(label("Import a clip and jump into your editing workspace.", 13f, 0xFFE0DCFF.toInt()))
-        hero.addView(gap(10))
-        hero.addView(actionChip("＋  Choose video", 0xFF8A70FF.toInt()) { openVideoPicker() })
-        body.addView(hero)
-        body.addView(gap(22))
-        body.addView(sectionLabel("VIDEO TOOLS"))
-        body.addView(gap(10))
-        val a = horizontalRow()
-        a.addView(toolCard("✂️", "Video Editor", "Trim • Split • Export", 0xFF28447F.toInt()) { openVideoPicker() }, weighted())
-        a.addView(toolCard("⚡", "AI Enhance", "Clarity • Color • Denoise", 0xFF653D83.toInt()) { showComing("AI Enhance") }, weighted())
-        body.addView(a); body.addView(gap(10))
-        val b = horizontalRow()
-        b.addView(toolCard("🎞️", "Split Video", "Make 2 or 3 parts", 0xFF76502F.toInt()) { openVideoPicker() }, weighted())
-        b.addView(toolCard("📐", "Resize", "Reels • Shorts • 16:9", 0xFF315879.toInt()) { showComing("Resize") }, weighted())
-        body.addView(b); body.addView(gap(20))
-        body.addView(sectionLabel("CREATIVE STUDIO"))
-        body.addView(gap(10))
-        val c = horizontalRow()
-        c.addView(toolCard("🖼️", "Photo Studio", "Photo editing tools", 0xFF23616A.toInt()) {
+        val topLine = horizontalRow().apply { gravity = Gravity.CENTER_VERTICAL }
+        topLine.addView(label("✦  TECHMIND STUDIO", 15f, -1, true), LinearLayout.LayoutParams(0, -2, 1f))
+        topLine.addView(label("⌕", 28f, -1, true))
+        heroHeader.addView(topLine)
+        heroHeader.addView(gap(38))
+        heroHeader.addView(label("VIDEO CREATE", 13f, 0xFFD8F1FF.toInt(), true))
+        heroHeader.addView(label("Get started  ›", 30f, -1, true))
+        heroHeader.addView(gap(18))
+        val startCards = horizontalRow()
+        val newVideo = toolCard("＋", "New video", "Choose clips to edit", 0xFFF5FAFF.toInt()) { openVideoPicker() }
+        newVideo.setBackground(rounded(0xFFF5FAFF.toInt(), 22))
+        startCards.addView(newVideo, LinearLayout.LayoutParams(0, dp(142), 1.35f).apply { marginEnd = dp(10) })
+        val editPhoto = toolCard("▧", "Edit photo", "Photo studio", 0xFFF5FAFF.toInt()) {
             startActivity(Intent(this, PhotoStudioActivity::class.java))
-        }, weighted())
-        c.addView(toolCard("💬", "Auto Captions", "Hindi • English subtitles", 0xFF315A49.toInt()) { showComing("Auto Captions") }, weighted())
-        body.addView(c); body.addView(gap(10))
-        val d = horizontalRow()
-        d.addView(toolCard("🎵", "Music & Audio", "Voice-over • Sound", 0xFF743F56.toInt()) { showComing("Music & Audio") }, weighted())
-        d.addView(toolCard("✨", "Effects & Filters", "Looks • Transitions", 0xFF4E477E.toInt()) { showComing("Effects & Filters") }, weighted())
-        body.addView(d); body.addView(gap(20))
+        }
+        editPhoto.setBackground(rounded(0xFFF5FAFF.toInt(), 22))
+        startCards.addView(editPhoto, LinearLayout.LayoutParams(0, dp(142), 1f))
+        heroHeader.addView(startCards)
+        body.addView(heroHeader)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(10))
+        }
+        content.addView(label("RECENT PROJECTS", 13f, 0xFF26334A.toInt(), true))
+        content.addView(gap(9))
+        val recent = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(0xFFEAF1FA.toInt(), 16)
+        }
+        recent.addView(label("▣", 24f, 0xFF51708F.toInt(), true))
+        val recentText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10),0,0,0) }
+        recentText.addView(label("Your projects will appear here", 13f, 0xFF24324A.toInt(), true))
+        recentText.addView(label("Start a new video to create your first project.", 11f, 0xFF718096.toInt()))
+        recent.addView(recentText)
+        content.addView(recent)
+        content.addView(gap(22))
+        content.addView(label("CREATOR TOOLS", 13f, 0xFF26334A.toInt(), true))
+        content.addView(gap(12))
+        val toolRows = listOf(
+            listOf(Triple("▣", "Post template", "Templates") , Triple("⚡", "AutoCut", "Quick edits"), Triple("◉", "Retouch", "Portrait tools")),
+            listOf(Triple("✧", "AI generator", "Create visuals"), Triple("▧", "Photo tools", "Edit images"), Triple("◎", "Shoot & record", "Capture video")),
+            listOf(Triple("✦", "Auto enhance", "Improve clips"), Triple("CC", "Auto captions", "Subtitles"), Triple("✂", "AI clipper", "Short clips")),
+            listOf(Triple("◈", "Remove background", "Photo cutout"), Triple("▧", "AI photo editor", "Creative edits"), Triple("☁", "Cloud space", "Your workspace"))
+        )
+        for (rowItems in toolRows) {
+            val row = horizontalRow()
+            rowItems.forEachIndexed { index, item ->
+                val action: () -> Unit = when (item.second) {
+                    "Photo tools", "Retouch", "AI photo editor", "Remove background" -> { { startActivity(Intent(this, PhotoStudioActivity::class.java)) } }
+                    "Auto captions", "Auto enhance", "AI clipper", "AutoCut", "Post template", "AI generator", "Shoot & record", "Cloud space" -> { { showComing(item.second) } }
+                    else -> { { openVideoPicker() } }
+                }
+                row.addView(featureTile(item.first, item.second, item.third, action),
+                    LinearLayout.LayoutParams(0, dp(112), 1f).apply { if (index < 2) marginEnd = dp(8) })
+            }
+            content.addView(row)
+            content.addView(gap(10))
+        }
+        content.addView(gap(8))
+        content.addView(label("EDITING WORKSPACE", 13f, 0xFF26334A.toInt(), true))
+        content.addView(gap(8))
+        body.addView(content)
         body.addView(sectionLabel("EDITING WORKSPACE"))
         body.addView(gap(8))
         status = label("No video selected. Choose a clip to preview and edit.", 13f, 0xFFD0D8EC.toInt())
@@ -245,7 +282,21 @@ class MainActivity : Activity() {
             addView(label(icon, 23f, -1, true)); addView(label(title, 14f, -1, true))
             addView(label(sub, 10f, 0xFFE0E6F4.toInt()))
         }
-    private fun actionChip(title: String, color: Int, params: LinearLayout.LayoutParams? = null, action: () -> Unit) = Button(this).apply {
+    private fun featureTile(symbol: String, title: String, subtitle: String, action: () -> Unit) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+            background = rounded(0xFFFFFFFF.toInt(), 16)
+            elevation = dp(1).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+            addView(label(symbol, 27f, 0xFF26354A.toInt(), true))
+            addView(label(title, 11f, 0xFF17243A.toInt(), true))
+            addView(label(subtitle, 9f, 0xFF7B8798.toInt()))
+        }
+\n    private fun actionChip(title: String, color: Int, params: LinearLayout.LayoutParams? = null, action: () -> Unit) = Button(this).apply {
         text = title; isAllCaps = false; textSize = 14f; setTextColor(-1)
         background = rounded(color, 14); setPadding(dp(12), dp(5), dp(12), dp(5))
         layoutParams = params ?: LinearLayout.LayoutParams(-1, dp(50)); setOnClickListener { action() }
