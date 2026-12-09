@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var endInput: EditText
     private lateinit var exportButton: Button
     private lateinit var resolutionSpinner: Spinner
+    private lateinit var splitButton: Button
     private lateinit var splitSpinner: Spinner
     private val splitFiles = mutableListOf<File>()
     private var splitCount = 2
@@ -124,7 +125,7 @@ class MainActivity : Activity() {
         splitSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("2 parts", "3 parts"))
         }
-        val splitButton = Button(this).apply {
+        splitButton = Button(this).apply {
             text = "Export 2–3 Separate Parts"
             isEnabled = false
             setOnClickListener { startSplitExport() }
