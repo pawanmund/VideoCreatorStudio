@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         content.addView(label("CREATOR TOOLS", 13f, 0xFFF4F1FA.toInt(), true))
         content.addView(gap(12))
         val toolRows = listOf(
-            listOf(Triple("▣", "Post template", "Templates") , Triple("⚡", "AutoCut", "Quick edits"), Triple("◉", "Retouch", "Portrait tools")),
+            listOf(Triple("▣", "Post template", "Templates") , Triple("⚡", "Join clips", "Combine videos"), Triple("◉", "Retouch", "Portrait tools")),
             listOf(Triple("✧", "AI generator", "Create visuals"), Triple("▧", "Photo tools", "Edit images"), Triple("◎", "Shoot & record", "Capture video")),
             listOf(Triple("✦", "Auto enhance", "Improve clips"), Triple("CC", "Auto captions", "Subtitles"), Triple("✂", "Split video", "Make 2–3 parts")),
             listOf(Triple("◈", "Remove background", "Photo cutout"), Triple("▧", "AI photo editor", "Creative edits"), Triple("☁", "Cloud space", "Your workspace"))
@@ -163,7 +163,8 @@ class MainActivity : Activity() {
                         catch (_: Exception) { Toast.makeText(this, "Camera app उपलब्ध नहीं है।", Toast.LENGTH_SHORT).show() }
                     })
                     "Split video" -> ({ if (selectedVideo == null) openVideoPicker() else startSplitExport() })
-                    "AutoCut", "Auto enhance", "Cloud space" -> ({ showComing(item.second) })
+                    "Join clips" -> ({ if (selectedClips.size < 2) openVideoPicker() else exportCombinedClips() })
+                    "Auto enhance", "Cloud space" -> ({ showComing(item.second) })
                     else -> ({ openVideoPicker() })
                 }
                 row.addView(featureTile(item.first, item.second, item.third, action),
