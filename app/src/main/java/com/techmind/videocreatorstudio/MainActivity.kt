@@ -24,8 +24,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.EditedMediaItem
-import androidx.media3.transformer.EditedMediaItemSequence
-import androidx.media3.transformer.Composition
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -1098,58 +1096,6 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             transformer?.start(edited, output.absolutePath)
         } catch (e: Exception) {
             status.text = "Could not export part ${index + 1}: " + e.message
-            exportButton.isEnabled = true
-        }
-    }
-
-    private fun exportCombinedClips() {
-        val clips = selectedClips.toList()
-        if (clips.size < 2) {
-            Toast.makeText(this, "कम से कम 2 वीडियो क्लिप चुनें।", Toast.LENGTH_LONG).show()
-            if (clips.isEmpty()) openVideoPicker()
-            return
-        }
-        val targetHeight = when (resolutionSpinner.selectedItemPosition) {
-            1 -> 720
-            2 -> 1080
-            3 -> 2160
-            else -> 0
-        }
-        val effects = if (targetHeight > 0) listOf(Presentation.createForHeight(targetHeight)) else emptyList()
-        val editedItems = clips.map { uri ->
-            EditedMediaItem.Builder(MediaItem.fromUri(uri))
-                .setEffects(Effects(emptyList(), effects))
-                .build()
-        }
-        val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
-        val composition = Composition.Builder(sequence).build()
-        val dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: cacheDir
-        if (!dir.exists()) dir.mkdirs()
-        val output = File(dir, "VideoCreator_Joined_" + System.currentTimeMillis() + ".mp4")
-        exportButton.isEnabled = false
-        status.text = "Joining ${clips.size} clips into one video… Keep the app open."
-        transformer = Transformer.Builder(this)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
-                    runOnUiThread {
-                        exportedFile = output
-                        status.text = "Joined video ready • ${clips.size} clips • ${output.length() / (1024 * 1024)} MB"
-                        exportButton.isEnabled = true
-                        Toast.makeText(this@MainActivity, "All clips joined into one video.", Toast.LENGTH_LONG).show()
-                    }
-                }
-                override fun onError(composition: androidx.media3.transformer.Composition, exportResult: ExportResult, exportException: ExportException) {
-                    runOnUiThread {
-                        status.text = "Join failed: " + (exportException.message ?: "Unsupported or incompatible clips")
-                        exportButton.isEnabled = true
-                    }
-                }
-            })
-            .build()
-        try {
-            transformer?.start(composition, output.absolutePath)
-        } catch (e: Exception) {
-            status.text = "Could not start clip join: " + (e.message ?: "Error")
             exportButton.isEnabled = true
         }
     }
