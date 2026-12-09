@@ -74,6 +74,7 @@ class MainActivity : Activity() {
     @Volatile private var textAiApiKey: String? = null
     @Volatile private var textAiProvider: String = "Gemini"
     @Volatile private var textAiModel: String = "gemini-2.5-flash"
+    @Volatile private var textAiCustomEndpoint: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -534,6 +535,8 @@ class MainActivity : Activity() {
         "Perplexity" -> "https://api.perplexity.ai/chat/completions"
         "Qwen" -> "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
         "Hugging Face" -> "https://router.huggingface.co/v1/chat/completions"
+        "AI21" -> "https://api.ai21.com/studio/v1/chat/completions"
+        "Azure AI" -> null
         else -> null
     }
 
@@ -562,7 +565,9 @@ class MainActivity : Activity() {
         }
         panel.addView(label("AI PROVIDER", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(provider)
         panel.addView(gap(8)); panel.addView(label("MODEL VERSION / MODEL ID", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(model)
-        panel.addView(label("Text chat ke liye abhi Gemini, Claude aur OpenAI-compatible APIs (OpenAI, Groq, OpenRouter, DeepSeek, xAI, Mistral, Perplexity, Qwen, Hugging Face) ka connector diya gaya hai. Cohere, AI21, Azure, Bedrock aur image/video/voice providers ke dedicated adapters abhi baaki hain. Model ID account ke hisaab se badal sakta hai.", 11f, 0xFF9B9BAA.toInt()))
+        panel.addView(label("Text chat: Gemini, Claude, OpenAI-compatible providers, Cohere v2, AI21 Jamba. Azure ke liye apna Azure OpenAI chat-completions endpoint bharein. Bedrock ke liye AWS SigV4 credentials/config abhi supported nahi.", 11f, 0xFF9B9BAA.toInt()))
+        val endpoint = EditText(this).apply { hint = "Custom endpoint (Azure OpenAI URL; optional)"; setSingleLine(true); setText(textAiCustomEndpoint) }
+        panel.addView(gap(8)); panel.addView(label("CUSTOM API ENDPOINT (AZURE)", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(endpoint)
         panel.addView(gap(8)); panel.addView(label("API KEY", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(key)
         panel.addView(label("Key केवल ऐप की मौजूदा session memory में रहेगी। हर provider की अपनी API limits और charges हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
         android.app.AlertDialog.Builder(this).setTitle("Connect AI Provider").setView(panel)
@@ -574,6 +579,7 @@ class MainActivity : Activity() {
                 else {
                     textAiProvider = provider.selectedItem.toString()
                     textAiModel = modelId
+                    textAiCustomEndpoint = endpoint.text.toString().trim()
                     textAiApiKey = secret
                     if (textAiProvider == "Gemini") geminiApiKey = secret
                     Toast.makeText(this, "$textAiProvider connected: $modelId", Toast.LENGTH_SHORT).show()
@@ -628,6 +634,33 @@ class MainActivity : Activity() {
                         if (code !in 200..299) throw Exception("Gemini API $code: " + raw.take(400))
                         org.json.JSONObject(raw).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "")
                     }
+                    "Cohere" -> {
+                        val conn = (java.net.URL("https://api.cohere.com/v2/chat").openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+                            setRequestProperty("Content-Type", "application/json"); setRequestProperty("Authorization", "Bearer $key")
+                        }
+                        val body = org.json.JSONObject().put("model", model)
+                            .put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("content", prompt))).toString()
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode; val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream.bufferedReader().use { it.readText() }; conn.disconnect()
+                        if (code !in 200..299) throw Exception("Cohere API $code: " + raw.take(400))
+                        org.json.JSONObject(raw).getJSONObject("message").getJSONArray("content").getJSONObject(0).optString("text", "")
+                    }
+                    "Azure AI" -> {
+                        val endpointUrl = textAiCustomEndpoint.trim()
+                        if (endpointUrl.isBlank()) throw Exception("Azure OpenAI chat-completions endpoint URL भरें।")
+                        val conn = (java.net.URL(endpointUrl).openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+                            setRequestProperty("Content-Type", "application/json"); setRequestProperty("api-key", key)
+                        }
+                        val body = org.json.JSONObject().put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("content", prompt))).toString()
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode; val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream.bufferedReader().use { it.readText() }; conn.disconnect()
+                        if (code !in 200..299) throw Exception("Azure AI API $code: " + raw.take(400))
+                        org.json.JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content", "")
+                    }
                     "Claude" -> {
                         val url = java.net.URL("https://api.anthropic.com/v1/messages")
                         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
@@ -645,7 +678,7 @@ class MainActivity : Activity() {
                     }
                     else -> {
                         val base = compatibleChatEndpoint(provider)
-                            ?: throw Exception("$provider का dedicated API adapter अभी इस build में उपलब्ध नहीं है।")
+                            ?: throw Exception("$provider का dedicated API adapter इस text-chat सुविधा में उपलब्ध नहीं है।")
                         val conn = (java.net.URL(base).openConnection() as java.net.HttpURLConnection).apply {
                             requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
                             setRequestProperty("Content-Type", "application/json"); setRequestProperty("Authorization", "Bearer $key")
