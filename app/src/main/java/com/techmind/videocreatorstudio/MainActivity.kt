@@ -1447,7 +1447,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
-        val note = label("MP3, WAV, M4A जैसे audio files से background noise हटाकर साफ speech/audio MP3 बनेगा। Video file सीधे process नहीं होगी; cleaned audio अलग export होगा। ElevenLabs API usage charges/limits लागू हो सकते हैं।", 11f, 0xFF9B9BAA.toInt())
+        val note = label("MP3, WAV, M4A जैसे audio files से background noise हटाएँ। Cleanup के बाद selected video की original आवाज़ को साफ audio से replace कर सकते हैं या cleaned MP3 share कर सकते हैं। ElevenLabs API usage charges/limits लागू हो सकते हैं।", 11f, 0xFF9B9BAA.toInt())
         val choose = actionChip("SELECT AUDIO & CLEAN NOISE", 0xFF315A79.toInt()) {
             val secret = key.text.toString().trim()
             if (secret.isBlank()) {
