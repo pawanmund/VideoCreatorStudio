@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF8FAFF.toInt())
+            setBackgroundColor(0xFF08090D.toInt())
         }
         val scroll = android.widget.ScrollView(this)
         val body = LinearLayout(this).apply {
@@ -87,15 +87,15 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(22), dp(22), dp(24))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF1268D9.toInt(), 0xFF087DCB.toInt(), 0xFF16B8D0.toInt())
+                intArrayOf(0xFF11131A.toInt(), 0xFF171020.toInt(), 0xFF090A10.toInt())
             ).apply { cornerRadii = floatArrayOf(0f,0f,0f,0f,dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat()) }
         }
         val topLine = horizontalRow().apply { gravity = Gravity.CENTER_VERTICAL }
-        topLine.addView(label("✦  TECHMIND STUDIO", 15f, -1, true), LinearLayout.LayoutParams(0, -2, 1f))
+        topLine.addView(label("✦  TECHMIND STUDIO", 15f, 0xFFFF4FA3.toInt(), true), LinearLayout.LayoutParams(0, -2, 1f))
         topLine.addView(label("⌕", 28f, -1, true))
         heroHeader.addView(topLine)
         heroHeader.addView(gap(38))
-        heroHeader.addView(label("VIDEO CREATE", 13f, 0xFFD8F1FF.toInt(), true))
+        heroHeader.addView(label("VIDEO CREATE", 13f, 0xFFB8A4FF.toInt(), true))
         heroHeader.addView(label("Get started  ›", 30f, -1, true))
         heroHeader.addView(gap(18))
         val startCards = horizontalRow()
@@ -114,22 +114,22 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(10))
         }
-        content.addView(label("RECENT PROJECTS", 13f, 0xFF26334A.toInt(), true))
+        content.addView(label("RECENT PROJECTS", 13f, 0xFFF4F1FA.toInt(), true))
         content.addView(gap(9))
         val recent = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(0xFFEAF1FA.toInt(), 16)
+            background = rounded(0xFF171922.toInt(), 16)
         }
-        recent.addView(label("▣", 24f, 0xFF51708F.toInt(), true))
+        recent.addView(label("▣", 24f, 0xFF20D9C2.toInt(), true))
         val recentText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10),0,0,0) }
-        recentText.addView(label("Your projects will appear here", 13f, 0xFF24324A.toInt(), true))
-        recentText.addView(label("Start a new video to create your first project.", 11f, 0xFF718096.toInt()))
+        recentText.addView(label("Your projects will appear here", 13f, 0xFFF4F1FA.toInt(), true))
+        recentText.addView(label("Start a new video to create your first project.", 11f, 0xFF9B9BAA.toInt()))
         recent.addView(recentText)
         content.addView(recent)
         content.addView(gap(22))
-        content.addView(label("CREATOR TOOLS", 13f, 0xFF26334A.toInt(), true))
+        content.addView(label("CREATOR TOOLS", 13f, 0xFFF4F1FA.toInt(), true))
         content.addView(gap(12))
         val toolRows = listOf(
             listOf(Triple("▣", "Post template", "Templates") , Triple("⚡", "AutoCut", "Quick edits"), Triple("◉", "Retouch", "Portrait tools")),
@@ -152,7 +152,7 @@ class MainActivity : Activity() {
             content.addView(gap(10))
         }
         content.addView(gap(8))
-        content.addView(label("EDITING WORKSPACE", 13f, 0xFF26334A.toInt(), true))
+        content.addView(label("EDITING WORKSPACE", 13f, 0xFFF4F1FA.toInt(), true))
         content.addView(gap(8))
         body.addView(content)
         body.addView(sectionLabel("EDITING WORKSPACE"))
@@ -161,7 +161,7 @@ class MainActivity : Activity() {
         workspaceContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(0xFF1A2338.toInt(), 18)
+            background = rounded(0xFF11131A.toInt(), 18)
             visibility = android.view.View.GONE
         }
         val workspace = workspaceContainer
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         timelineSeekBar = SeekBar(this).apply {
             max = 1000
             progress = 0
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF9B83FF.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFFFF4FA3.toInt())
             thumbTintList = android.content.res.ColorStateList.valueOf(0xFFFFFFFF.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -250,14 +250,14 @@ class MainActivity : Activity() {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("2 parts", "3 parts"))
         }
         workspace.addView(splitSpinner)
-        splitButton = actionChip("Split into parts", 0xFF287F79.toInt()) { startSplitExport() }.apply { isEnabled = false }
+        splitButton = actionChip("Split into parts", 0xFF20BFAE.toInt()) { startSplitExport() }.apply { isEnabled = false }
         workspace.addView(splitButton)
-        exportButton = actionChip("Export trimmed video", 0xFF7658E8.toInt()) { exportTrimmedVideo() }.apply { isEnabled = false }
+        exportButton = actionChip("Export trimmed video", 0xFFB58CFF.toInt()) { exportTrimmedVideo() }.apply { isEnabled = false }
         workspace.addView(gap(8)); workspace.addView(exportButton)
         workspace.addView(gap(8))
         workspace.addView(actionChip("Share exported video", 0xFF344563.toInt()) { shareExportedVideo() })
         body.addView(workspace); body.addView(gap(18))
-        body.addView(label("Made for creators • TechMind Video Creator Studio", 11f, 0xFF7885A4.toInt()))
+        body.addView(label("Made for creators • TechMind Video Creator Studio", 11f, 0xFF9B9BAA.toInt()))
         scroll.addView(body)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(page)
@@ -290,14 +290,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(8), dp(5), dp(8))
-            background = rounded(0xFFFFFFFF.toInt(), 16)
+            background = rounded(0xFF171922.toInt(), 16)
             elevation = dp(1).toFloat()
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
-            addView(label(symbol, 27f, 0xFF26354A.toInt(), true))
-            addView(label(title, 11f, 0xFF17243A.toInt(), true))
-            addView(label(subtitle, 9f, 0xFF7B8798.toInt()))
+            val rainbow = intArrayOf(0xFFFF4FA3.toInt(), 0xFFFFB84D.toInt(), 0xFFB8F05A.toInt(), 0xFF20D9C2.toInt(), 0xFF5D9CFF.toInt(), 0xFFB58CFF.toInt())\n            val tint = rainbow[(title.hashCode().ushr(1) % rainbow.size)]\n            addView(label(symbol, 27f, tint, true))
+            addView(label(title, 11f, 0xFFF6F3FA.toInt(), true))
+            addView(label(subtitle, 9f, 0xFF9B9BAA.toInt()))
         }
 
     private fun actionChip(title: String, color: Int, params: LinearLayout.LayoutParams? = null, action: () -> Unit) = Button(this).apply {
