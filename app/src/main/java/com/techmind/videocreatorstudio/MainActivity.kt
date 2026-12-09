@@ -72,6 +72,7 @@ class MainActivity : Activity() {
     private var imageVideoModel = "seedance2_5"
     private var imageVideoRatio = "720:1280"
     private var noiseCleanupDialog: android.app.AlertDialog? = null
+    private var cleanedAudioFile: File? = null
     private val selectedClips = mutableListOf<Uri>()
     private lateinit var clipTrackContainer: LinearLayout
     private var exportedFile: File? = null
@@ -1519,14 +1520,28 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
                 file.writeBytes(cleaned)
                 runOnUiThread {
                     status.text = "Noise cleanup complete • ${file.name}"
+                    cleanedAudioFile = file
                     Toast.makeText(this, "Cleaned audio saved: ${file.name}", Toast.LENGTH_LONG).show()
-                    val fileUri = FileProvider.getUriForFile(this, packageName + ".provider", file)
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "audio/mpeg"
-                        putExtra(Intent.EXTRA_STREAM, fileUri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    startActivity(Intent.createChooser(share, "Share cleaned audio"))
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("AI Noise Cleanup complete")
+                        .setItems(arrayOf("Use cleaned audio in selected video", "Share cleaned MP3", "Later")) { _, choice ->
+                            when (choice) {
+                                0 -> {
+                                    val video = selectedVideo
+                                    if (video == null) Toast.makeText(this, "पहले video select करें, फिर Noise Cleanup चलाएँ।", Toast.LENGTH_LONG).show()
+                                    else exportDubbedVideo(video, file, status)
+                                }
+                                1 -> {
+                                    val fileUri = FileProvider.getUriForFile(this, packageName + ".provider", file)
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = "audio/mpeg"
+                                        putExtra(Intent.EXTRA_STREAM, fileUri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    startActivity(Intent.createChooser(share, "Share cleaned audio"))
+                                }
+                            }
+                        }.show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
