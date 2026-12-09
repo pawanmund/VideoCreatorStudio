@@ -423,6 +423,10 @@ class MainActivity : Activity() {
                     else showCaptionGenerator()
                     return@setItems
                 }
+                if (index == 9) {
+                    showVoiceoverGenerator()
+                    return@setItems
+                }
                 val localHelp = when (index) {
                     0 -> "Write a short-video script with a hook, scene sequence and ending. AI service connection is required for automatic generation."
                     1 -> "Create caption and hashtag ideas for Facebook Reels and YouTube Shorts. AI service connection is required for automatic suggestions."
@@ -607,6 +611,99 @@ class MainActivity : Activity() {
         return org.json.JSONObject(response).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "No transcript returned.")
     }
 
+
+    private fun showVoiceoverGenerator() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val script = EditText(this).apply {
+            hint = "अपना voice-over script लिखें या paste करें…"
+            minLines = 5
+            gravity = Gravity.TOP
+            textSize = 15f
+        }
+        val language = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Hindi (India)", "English (India)", "English (US)"))
+        }
+        val voiceStatus = label("फोन में उपलब्ध Text-to-Speech voice इस्तेमाल होगी।", 11f, 0xFF9B9BAA.toInt())
+        panel.addView(label("VOICE SCRIPT", 12f, 0xFFFF4FA3.toInt(), true))
+        panel.addView(script)
+        panel.addView(gap(8))
+        panel.addView(label("LANGUAGE", 12f, 0xFF20D9C2.toInt(), true))
+        panel.addView(language)
+        panel.addView(voiceStatus)
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("AI Voice-over • Device TTS").setView(panel).setNegativeButton("Close", null).create()
+        dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "Generate Voice", null as android.content.DialogInterface.OnClickListener?)
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val text = script.text.toString().trim()
+                if (text.isBlank()) {
+                    Toast.makeText(this, "पहले voice-over script लिखें।", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val locale = when (language.selectedItemPosition) {
+                    1 -> Locale("en", "IN")
+                    2 -> Locale.US
+                    else -> Locale("hi", "IN")
+                }
+                val dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: cacheDir
+                if (!dir.exists()) dir.mkdirs()
+                val audioFile = File(dir, "CreatorVoice_" + System.currentTimeMillis() + ".wav")
+                voiceStatus.text = "Voice तैयार हो रही है…"
+                synthesizeVoiceToFile(locale, text, audioFile) { ok, error ->
+                    runOnUiThread {
+                        if (ok) {
+                            voiceStatus.text = "Voice तैयार • " + audioFile.name
+                            val uri = FileProvider.getUriForFile(this@MainActivity, packageName + ".provider", audioFile)
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "audio/wav"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(send, "Save or share voice-over"))
+                        } else voiceStatus.text = "Voice generation failed: " + (error ?: "TTS error")
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun synthesizeVoiceToFile(locale: Locale, text: String, file: File, done: (Boolean, String?) -> Unit) {
+        var engine: android.speech.tts.TextToSpeech? = null
+        engine = android.speech.tts.TextToSpeech(this) { initStatus ->
+            val tts = engine
+            if (initStatus != android.speech.tts.TextToSpeech.SUCCESS || tts == null) {
+                runOnUiThread { done(false, "फोन का Text-to-Speech engine शुरू नहीं हुआ") }
+                return@TextToSpeech
+            }
+            val languageStatus = tts.setLanguage(locale)
+            if (languageStatus < android.speech.tts.TextToSpeech.LANG_AVAILABLE) {
+                tts.shutdown()
+                runOnUiThread { done(false, "इस भाषा की voice फोन में उपलब्ध नहीं है। TTS language pack install करें।") }
+                return@TextToSpeech
+            }
+            tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(id: String?) { }
+                override fun onDone(id: String?) {
+                    tts.shutdown()
+                    runOnUiThread { done(file.exists() && file.length() > 0L, if (file.exists()) null else "Audio file नहीं बनी") }
+                }
+                @Deprecated("Deprecated callback")
+                override fun onError(id: String?) {
+                    tts.shutdown()
+                    runOnUiThread { done(false, "Speech synthesis failed") }
+                }
+                override fun onError(id: String?, errorCode: Int) {
+                    tts.shutdown()
+                    runOnUiThread { done(false, "Speech synthesis error $errorCode") }
+                }
+            })
+            val result = tts.synthesizeToFile(text, android.os.Bundle(), file, "creator_voice_" + System.currentTimeMillis())
+            if (result != android.speech.tts.TextToSpeech.SUCCESS) {
+                tts.shutdown()
+                runOnUiThread { done(false, "Voice export शुरू नहीं हो पाया") }
+            }
+        }
+    }
 
     private fun buildCreatorText(mode: Int, topic: String, style: String): String {
         val hook = when (style) {
