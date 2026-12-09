@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     @Volatile private var geminiApiKey: String? = null
     @Volatile private var textAiApiKey: String? = null
     @Volatile private var textAiProvider: String = "Gemini"
+    @Volatile private var textAiModel: String = "gemini-2.5-flash"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -499,12 +500,31 @@ class MainActivity : Activity() {
     }
 
 
+    private fun defaultModelFor(provider: String): String = when (provider) {
+        "Gemini" -> "gemini-2.5-flash"
+        "OpenAI" -> "gpt-4.1-mini"
+        "Claude" -> "claude-3-7-sonnet-latest"
+        "Groq" -> "llama-3.3-70b-versatile"
+        else -> "openai/gpt-4.1-mini"
+    }
+
     private fun showTextAiProviderDialog(afterSave: (() -> Unit)? = null) {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val providers = arrayOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter")
         val provider = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                arrayOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter"))
-            setSelection(arrayOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter").indexOf(textAiProvider).coerceAtLeast(0))
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, providers)
+            setSelection(providers.indexOf(textAiProvider).coerceAtLeast(0))
+        }
+        val model = EditText(this).apply {
+            hint = "Model ID (e.g. gemini-2.5-flash)"
+            setSingleLine(true)
+            setText(textAiModel.ifBlank { defaultModelFor(textAiProvider) })
+        }
+        provider.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                model.setText(defaultModelFor(providers[position]))
+            }
         }
         val key = EditText(this).apply {
             hint = "Paste selected provider API key"
@@ -512,17 +532,22 @@ class MainActivity : Activity() {
             setSingleLine(true)
         }
         panel.addView(label("AI PROVIDER", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(provider)
+        panel.addView(gap(8)); panel.addView(label("MODEL VERSION / MODEL ID", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(model)
+        panel.addView(label("Provider ke account par enabled koi bhi model ID yahan likh sakte hain. Default model auto-fill hota hai; purane/deprecated models provider par available na hon to nahi chalenge.", 11f, 0xFF9B9BAA.toInt()))
         panel.addView(gap(8)); panel.addView(label("API KEY", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(key)
         panel.addView(label("Key केवल ऐप की मौजूदा session memory में रहेगी। हर provider की अपनी API limits और charges हो सकते हैं।", 11f, 0xFF9B9BAA.toInt()))
         android.app.AlertDialog.Builder(this).setTitle("Connect AI Provider").setView(panel)
             .setPositiveButton("Connect") { _, _ ->
                 val secret = key.text.toString().trim()
+                val modelId = model.text.toString().trim()
                 if (secret.isBlank()) Toast.makeText(this, "API key डालें।", Toast.LENGTH_LONG).show()
+                else if (modelId.isBlank()) Toast.makeText(this, "Model ID डालें।", Toast.LENGTH_LONG).show()
                 else {
                     textAiProvider = provider.selectedItem.toString()
+                    textAiModel = modelId
                     textAiApiKey = secret
                     if (textAiProvider == "Gemini") geminiApiKey = secret
-                    Toast.makeText(this, "$textAiProvider connected for this session.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "$textAiProvider connected: $modelId", Toast.LENGTH_SHORT).show()
                     afterSave?.invoke()
                 }
             }
@@ -543,12 +568,13 @@ class MainActivity : Activity() {
         val key = textAiApiKey
         if (key.isNullOrBlank()) { showTextAiProviderDialog { generateWithTextAi(prompt, done) }; return }
         val provider = textAiProvider
+        val model = textAiModel.ifBlank { defaultModelFor(provider) }
         Thread {
             val result = try {
                 val responseText: String
                 when (provider) {
                     "Gemini" -> {
-                        val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + java.net.URLEncoder.encode(key, "UTF-8"))
+                        val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/" + java.net.URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + java.net.URLEncoder.encode(key, "UTF-8"))
                         val conn = (url.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true; setRequestProperty("Content-Type", "application/json") }
                         val body = org.json.JSONObject().put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", prompt))))).toString()
                         conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -565,7 +591,7 @@ class MainActivity : Activity() {
                             setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-api-key", key)
                             setRequestProperty("anthropic-version", "2023-06-01")
                         }
-                        val body = org.json.JSONObject().put("model", "claude-3-7-sonnet-latest").put("max_tokens", 2048)
+                        val body = org.json.JSONObject().put("model", model).put("max_tokens", 2048)
                             .put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("content", prompt))).toString()
                         conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                         val code = conn.responseCode; val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -578,11 +604,6 @@ class MainActivity : Activity() {
                             "OpenAI" -> "https://api.openai.com/v1/chat/completions"
                             "Groq" -> "https://api.groq.com/openai/v1/chat/completions"
                             else -> "https://openrouter.ai/api/v1/chat/completions"
-                        }
-                        val model = when (provider) {
-                            "OpenAI" -> "gpt-4.1-mini"
-                            "Groq" -> "llama-3.3-70b-versatile"
-                            else -> "openai/gpt-4.1-mini"
                         }
                         val conn = (java.net.URL(base).openConnection() as java.net.HttpURLConnection).apply {
                             requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
