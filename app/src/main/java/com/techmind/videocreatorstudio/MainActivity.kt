@@ -1981,8 +1981,20 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             3 -> 2160
             else -> 0
         }
-        val effects = if (targetHeight > 0) listOf(Presentation.createForHeight(targetHeight)) else emptyList()
-        val edited = EditedMediaItem.Builder(item).setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked).setEffects(Effects(emptyList(), effects)).build()
+        val effects = mutableListOf<androidx.media3.common.Effect>()
+        if (targetHeight > 0) effects.add(Presentation.createForHeight(targetHeight))
+        if (subtitleCues.isNotEmpty()) {
+            val clipCues = subtitleCues.mapNotNull { cue ->
+                val from = maxOf(cue.startMs, startMs)
+                val to = minOf(cue.endMs, endMs)
+                if (to <= from) null else SrtCue(from - startMs, to - startMs, cue.text)
+            }
+            if (clipCues.isNotEmpty()) effects.add(OverlayEffect(listOf(TimedSrtOverlay(clipCues))))
+        }
+        val edited = EditedMediaItem.Builder(item)
+            .setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked)
+            .setEffects(Effects(emptyList(), effects))
+            .build()
         status.text = "Exporting part ${index + 1} of $splitCount…"
         transformer = Transformer.Builder(this)
             .addListener(object : Transformer.Listener {
