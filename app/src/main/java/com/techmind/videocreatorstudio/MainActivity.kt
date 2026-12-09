@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var resolutionSpinner: Spinner
     private lateinit var splitButton: Button
     private lateinit var splitSpinner: Spinner
+    private lateinit var splitButton: Button
     private val splitFiles = mutableListOf<File>()
     private var splitCount = 2
     private var splitDurationMs = 0L
