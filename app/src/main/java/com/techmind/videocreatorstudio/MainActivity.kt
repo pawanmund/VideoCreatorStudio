@@ -422,6 +422,9 @@ class MainActivity : Activity() {
                     else showCreatorGenerator(index, title)
                     return@setItems
                 }
+                if (index == 7) { startActivity(Intent(this, PhotoStudioActivity::class.java)); return@setItems }
+                if (index == 8) { showRunwayVideoDialog(); return@setItems }
+                if (index == 11) { showRunwayMusicDialog(); return@setItems }
                 if (index == 5) {
                     if (geminiApiKey.isNullOrBlank()) showGeminiKeyDialog { showCaptionGenerator() }
                     else showCaptionGenerator()
