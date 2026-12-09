@@ -425,6 +425,7 @@ class MainActivity : Activity() {
                 if (index == 7) { startActivity(Intent(this, PhotoStudioActivity::class.java)); return@setItems }
                 if (index == 8) { showRunwayVideoDialog(); return@setItems }
                 if (index == 11) { showRunwayMusicDialog(); return@setItems }
+                if (index == 12) { showLongVideoShorts(); return@setItems }
                 if (index == 5) {
                     if (geminiApiKey.isNullOrBlank()) showGeminiKeyDialog { showCaptionGenerator() }
                     else showCaptionGenerator()
@@ -819,6 +820,55 @@ class MainActivity : Activity() {
         return org.json.JSONObject(response).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "No transcript returned.")
     }
 
+
+    private fun showLongVideoShorts() {
+        val uri = selectedVideo
+        if (uri == null) {
+            android.app.AlertDialog.Builder(this).setTitle("Long Video to Shorts")
+                .setMessage("पहले New video से एक वीडियो चुनें। अभी Gemini inline analysis के लिए अधिकतम 15 MB MP4 समर्थित है।")
+                .setPositiveButton("Choose video") { _, _ -> openVideoPicker() }.setNegativeButton("Cancel", null).show()
+            return
+        }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val style = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Facebook Reels • 9:16", "YouTube Shorts • 9:16", "Instagram Reels • 9:16"))
+        }
+        val output = TextView(this).apply {
+            text = "AI will suggest the strongest short-form moments, hooks, and clip ranges."
+            textSize = 13f; setTextColor(0xFFF4F1FA.toInt()); setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(0xFF171922.toInt(), 14); setTextIsSelectable(true)
+        }
+        panel.addView(label("SHORT-FORM PLATFORM", 11f, 0xFFFF4FA3.toInt(), true)); panel.addView(style)
+        panel.addView(gap(8)); panel.addView(output)
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Long Video → Shorts").setView(panel)
+            .setNegativeButton("Close", null).setPositiveButton("Analyze video", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                if (geminiApiKey.isNullOrBlank()) {
+                    showGeminiKeyDialog { dialog.getButton(-1).performClick() }
+                    return@setOnClickListener
+                }
+                val platform = style.selectedItem.toString()
+                output.text = "Analyzing video… keep the app open."
+                dialog.getButton(-1).isEnabled = false
+                Thread {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Could not read selected video.")
+                        if (bytes.size > 15 * 1024 * 1024) throw Exception("Selected video is over 15 MB. Choose a smaller/compressed MP4.")
+                        val mime = contentResolver.getType(uri) ?: "video/mp4"
+                        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                        val request = "Analyze this video for $platform. Identify up to 5 strongest short clips. For each give suggested start/end timestamps, a 2-second hook, short title, and caption. Prefer emotional or high-retention moments. Do not invent events or timestamps; if exact timing is uncertain, say approximate. End with an editing sequence and CTA."
+                        val result = geminiVideoRequest(b64, mime, request)
+                        runOnUiThread { output.text = result; dialog.getButton(-1).isEnabled = true }
+                    } catch (e: Exception) {
+                        runOnUiThread { output.text = "Analysis failed: \${e.message ?: "Unknown error"}"; dialog.getButton(-1).isEnabled = true }
+                    }
+                }.start()
+            }
+        }
+        dialog.show()
+    }
 
     private fun showVoiceoverGenerator() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
