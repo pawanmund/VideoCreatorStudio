@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -42,6 +43,8 @@ class MainActivity : Activity() {
     private lateinit var resolutionSpinner: Spinner
     private lateinit var splitSpinner: Spinner
     private lateinit var splitButton: Button
+    private lateinit var playPauseButton: Button
+    private lateinit var timelineSeekBar: SeekBar
     private val splitFiles = mutableListOf<File>()
     private var splitCount = 2
     private var splitDurationMs = 0L
@@ -115,7 +118,42 @@ class MainActivity : Activity() {
             useController = true
             player = videoPlayer
         }
-        workspace.addView(preview); workspace.addView(gap(12))
+        workspace.addView(preview); workspace.addView(gap(10))
+        val transport = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        playPauseButton = actionChip("▶  Play / Pause", 0xFF5946A5.toInt()) {
+            videoPlayer?.let { player ->
+                if (player.isPlaying) player.pause() else player.play()
+                playPauseButton.text = if (player.isPlaying) "Ⅱ  Pause" else "▶  Play"
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(142), dp(46)).apply { marginEnd = dp(10) }
+        }
+        transport.addView(playPauseButton)
+        val timeHint = label("PREVIEW", 10f, 0xFF9EABC9.toInt(), true)
+        transport.addView(timeHint)
+        workspace.addView(transport)
+        workspace.addView(gap(8))
+        workspace.addView(label("TIMELINE • DRAG TO SEEK", 11f, 0xFF9EABC9.toInt(), true))
+        timelineSeekBar = SeekBar(this).apply {
+            max = 1000
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF9B83FF.toInt())
+            thumbTintList = android.content.res.ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser && durationMs > 0L) {
+                        videoPlayer?.seekTo((durationMs * progress / 1000L))
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        workspace.addView(timelineSeekBar)
+        workspace.addView(gap(10))
         workspace.addView(label("TRIM RANGE • SECONDS", 11f, 0xFF9EABC9.toInt(), true))
         val fields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         startInput = EditText(this).apply {
@@ -211,6 +249,11 @@ class MainActivity : Activity() {
                 prepare()
                 playWhenReady = true
                 addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        runOnUiThread {
+                            playPauseButton.text = if (isPlaying) "Ⅱ  Pause" else "▶  Play"
+                        }
+                    }
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == androidx.media3.common.Player.STATE_READY) {
                             durationMs = duration.coerceAtLeast(0L)
@@ -218,6 +261,7 @@ class MainActivity : Activity() {
                             videoWidth = size.width
                             videoHeight = size.height
                             endInput.setText(String.format(Locale.US, "%.2f", durationMs / 1000.0))
+                            timelineSeekBar.progress = 0
                             exportButton.isEnabled = durationMs > 0L
                             splitButton.isEnabled = durationMs > 0L
                             status.text = "Video ready • " + String.format(Locale.US, "%.1f", durationMs / 1000.0) + " sec • " + videoWidth + "×" + videoHeight
