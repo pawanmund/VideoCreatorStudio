@@ -616,8 +616,7 @@ class MainActivity : Activity() {
         val model = textAiModel.ifBlank { defaultModelFor(provider) }
         Thread {
             val result = try {
-                val responseText: String
-                when (provider) {
+                val responseText = when (provider) {
                     "Gemini" -> {
                         val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/" + java.net.URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + java.net.URLEncoder.encode(key, "UTF-8"))
                         val conn = (url.openConnection() as java.net.HttpURLConnection).apply { requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true; setRequestProperty("Content-Type", "application/json") }
@@ -951,6 +950,10 @@ STYLE: $style
 NOTE: Use your own photo or licensed artwork; keep text short and readable."""
         }
     }
+    private fun exportCombinedClips() {
+        Toast.makeText(this, "Multi-clip export अभी इस build में उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+    }
+
     private fun showComing(feature: String) {
         Toast.makeText(this, "$feature is planned for a later development stage.", Toast.LENGTH_LONG).show()
     }
