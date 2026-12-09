@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var endInput: EditText
     private lateinit var exportButton: Button
     private lateinit var resolutionSpinner: Spinner
+    private lateinit var muteOriginalAudio: android.widget.CheckBox
     private lateinit var splitSpinner: Spinner
     private lateinit var splitButton: Button
     private lateinit var playPauseButton: Button
@@ -314,6 +315,13 @@ class MainActivity : Activity() {
         fields.addView(startInput); fields.addView(endInput); workspace.addView(fields)
         workspace.addView(gap(8))
         workspace.addView(label("EXPORT QUALITY", 11f, 0xFF9EABC9.toInt(), true))
+        muteOriginalAudio = android.widget.CheckBox(this).apply {
+            text = "Mute original video audio on export"
+            isChecked = false
+            setTextColor(0xFFE1E7F5.toInt())
+            buttonTintList = android.content.res.ColorStateList.valueOf(0xFFFF4FA3.toInt())
+        }
+        workspace.addView(muteOriginalAudio)
         resolutionSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 arrayOf("Original resolution", "720p HD", "1080p Full HD", "4K (2160p) — upscale"))
@@ -1173,7 +1181,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             return
         }
         try {
-            val items = selectedClips.map { clipUri -> EditedMediaItem.Builder(MediaItem.fromUri(clipUri)).build() }
+            val items = selectedClips.map { clipUri -> EditedMediaItem.Builder(MediaItem.fromUri(clipUri)).setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked).build() }
             val sequence = androidx.media3.transformer.EditedMediaItemSequence.Builder(items).build()
             val composition = androidx.media3.transformer.Composition.Builder(sequence).build()
             val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TechMindAI").apply { mkdirs() }
@@ -1613,6 +1621,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             emptyList()
         }
         val editedItem = EditedMediaItem.Builder(mediaItem)
+            .setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked)
             .setEffects(Effects(emptyList(), videoEffects))
             .build()
 
@@ -1676,7 +1685,7 @@ NOTE: Use your own photo or licensed artwork; keep text short and readable."""
             else -> 0
         }
         val effects = if (targetHeight > 0) listOf(Presentation.createForHeight(targetHeight)) else emptyList()
-        val edited = EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), effects)).build()
+        val edited = EditedMediaItem.Builder(item).setRemoveAudio(::muteOriginalAudio.isInitialized && muteOriginalAudio.isChecked).setEffects(Effects(emptyList(), effects)).build()
         status.text = "Exporting part ${index + 1} of $splitCount…"
         transformer = Transformer.Builder(this)
             .addListener(object : Transformer.Listener {
