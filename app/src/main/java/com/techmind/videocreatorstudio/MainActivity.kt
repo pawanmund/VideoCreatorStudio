@@ -393,6 +393,10 @@ class MainActivity : Activity() {
             .setTitle("✦ AI CREATOR STUDIO")
             .setItems(aiTools) { _, index ->
                 val title = aiTools[index]
+                if (index in 0..4) {
+                    showCreatorGenerator(index, title)
+                    return@setItems
+                }
                 val localHelp = when (index) {
                     0 -> "Write a short-video script with a hook, scene sequence and ending. AI service connection is required for automatic generation."
                     1 -> "Create caption and hashtag ideas for Facebook Reels and YouTube Shorts. AI service connection is required for automatic suggestions."
@@ -422,6 +426,109 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun showCreatorGenerator(mode: Int, title: String) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val topic = EditText(this).apply { hint = "अपनी वीडियो का विषय लिखें"; minLines = 2; textSize = 16f }
+        val style = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Emotional story", "Motivational", "Comedy", "Educational", "Devotional", "General"))
+        }
+        val output = TextView(this).apply { text = "विषय लिखें और Generate दबाएँ।"; textSize = 15f; setTextColor(0xFFF4F1FA.toInt()); setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF171922.toInt(), 14) }
+        panel.addView(label("VIDEO TOPIC", 12f, 0xFFFF4FA3.toInt(), true)); panel.addView(topic); panel.addView(gap(10))
+        panel.addView(label("CONTENT STYLE", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(style); panel.addView(gap(10))
+        panel.addView(label("RESULT", 12f, 0xFFB8A4FF.toInt(), true)); panel.addView(output)
+        val dialog = android.app.AlertDialog.Builder(this).setTitle(title).setView(panel).setNegativeButton("Close", null).create()
+        dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "Generate") { _, _ ->
+            val subject = topic.text.toString().trim()
+            if (subject.isBlank()) Toast.makeText(this, "पहले वीडियो का विषय लिखें।", Toast.LENGTH_SHORT).show()
+            else { output.text = buildCreatorText(mode, subject, style.selectedItem.toString()); output.setTextIsSelectable(true) }
+        }
+        dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Copy") { _, _ ->
+            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Creator Studio", output.text.toString()))
+            Toast.makeText(this, "Copied.", Toast.LENGTH_SHORT).show()
+        }
+        dialog.setOnShowListener { dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFFF4FA3.toInt()); dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setTextColor(0xFF20D9C2.toInt()) }
+        dialog.show()
+    }
+
+    private fun buildCreatorText(mode: Int, topic: String, style: String): String {
+        val hook = when (style) {
+            "Emotional story" -> "एक ऐसी कहानी, जिसका अंत आपकी आँखें नम कर देगा…"
+            "Motivational" -> "हार मानने से पहले यह बात एक बार जरूर सुन लेना…"
+            "Comedy" -> "आगे जो हुआ, उसकी किसी ने कल्पना भी नहीं की थी!"
+            "Educational" -> "क्या आप जानते हैं कि " + topic + " के बारे में यह जरूरी बात?"
+            "Devotional" -> "जब विश्वास सच्चा हो, तो रास्ता जरूर मिलता है…"
+            else -> "आज की इस वीडियो में " + topic + " से जुड़ी एक खास बात जानेंगे…"
+        }
+        return when (mode) {
+            0 -> """VIDEO SCRIPT • $style
+
+HOOK (पहले 3 सेकंड)
+$hook
+
+SCENE 1 — शुरुआत
+$topic का परिचय दें। दर्शक को बताएं कि यह कहानी/विषय क्यों महत्वपूर्ण है।
+
+SCENE 2 — कहानी आगे बढ़ाएँ
+मुख्य घटना को छोटे, साफ और भावनात्मक वाक्यों में दिखाएँ। हर 5–7 सेकंड में नया दृश्य रखें।
+
+SCENE 3 — मुख्य मोड़
+एक अप्रत्याशित जानकारी या भावनात्मक मोड़ सामने लाएँ।
+
+ENDING
+कहानी/जानकारी का सार दें और दर्शक को सोचने के लिए एक सवाल दें।
+
+CALL TO ACTION
+अगर वीडियो पसंद आए तो अपने विचार कमेंट में लिखें और ऐसी वीडियो के लिए फॉलो करें।
+
+EDITING NOTES
+9:16 vertical • साफ voice-over • readable subtitles • केवल licensed/original music"""
+            1 -> """SOCIAL CAPTION
+
+$topic — एक ऐसी बात जो आपको अंत तक जोड़े रखेगी। ❤️
+आपकी राय क्या है? कमेंट में जरूर बताइए।
+ऐसी और वीडियो के लिए पेज को Follow करें।
+
+HASHTAGS
+#VideoCreator #ReelsIndia #HindiContent #FacebookReels #Shorts"""
+            2 -> """VIDEO IDEA
+
+विषय: $topic
+शैली: $style
+
+1. सवाल से शुरुआत करें: दर्शक इस विषय के बारे में क्या नहीं जानते?
+2. कहानी/समस्या का छोटा परिचय दें।
+3. एक surprising fact या emotional twist जोड़ें।
+4. अंत में दर्शकों से एक आसान सवाल पूछें।
+
+HOOK OPTIONS
+• $hook
+• "आखिर ऐसा क्यों हुआ? पूरी बात जानिए…"
+• "इस छोटी-सी बात ने सब कुछ बदल दिया…" """
+            3 -> """STORYBOARD • $topic
+
+SHOT 1 (0–3 sec): Close-up + strong hook text
+SHOT 2 (3–8 sec): Establish the place/person/topic
+SHOT 3 (8–15 sec): Show the main event with voice-over
+SHOT 4 (15–22 sec): Reveal the twist/key information
+SHOT 5 (22–30 sec): Emotional/payoff ending + CTA
+
+STYLE: $style
+FORMAT: 9:16 vertical
+SUBTITLES: Large, high-contrast Hindi captions
+AUDIO: Clear narration + licensed background track"""
+            else -> """THUMBNAIL PLAN
+
+MAIN TITLE: ${topic.uppercase().take(34)}
+
+SUPPORT TEXT: "पूरी कहानी देखें"
+LAYOUT: 9:16 safe area; subject on one side, bold title on the other.
+COLORS: Dark background with bright rainbow accent.
+STYLE: $style
+NOTE: Use your own photo or licensed artwork; keep text short and readable."""
+        }
+    }
     private fun showComing(feature: String) {
         Toast.makeText(this, "$feature is planned for a later development stage.", Toast.LENGTH_LONG).show()
     }
