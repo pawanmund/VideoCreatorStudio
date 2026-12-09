@@ -141,8 +141,8 @@ class MainActivity : Activity() {
         val toolRows = listOf(
             listOf(Triple("▣", "Post template", "Templates") , Triple("⚡", "Join clips", "Combine videos"), Triple("◉", "Retouch", "Portrait tools")),
             listOf(Triple("✧", "AI generator", "Create visuals"), Triple("▧", "Photo tools", "Edit images"), Triple("◎", "Shoot & record", "Capture video")),
-            listOf(Triple("✦", "Auto enhance", "Improve clips"), Triple("CC", "Auto captions", "Subtitles"), Triple("✂", "Split video", "Make 2–3 parts")),
-            listOf(Triple("◈", "Remove background", "Photo cutout"), Triple("▧", "AI photo editor", "Creative edits"), Triple("☁", "Cloud space", "Your workspace"))
+            listOf(Triple("✦", "AI tools", "Enhance & create"), Triple("CC", "Auto captions", "Subtitles"), Triple("✂", "Split video", "Make 2–3 parts")),
+            listOf(Triple("◈", "Remove background", "Photo cutout"), Triple("▧", "AI photo editor", "Creative edits"), Triple("▤", "My media", "Device videos"))
         )
         for (rowItems in toolRows) {
             val row = horizontalRow()
@@ -166,7 +166,8 @@ class MainActivity : Activity() {
                     })
                     "Split video" -> ({ if (selectedVideo == null) openVideoPicker() else startSplitExport() })
                     "Join clips" -> ({ if (selectedClips.size < 2) openVideoPicker() else exportCombinedClips() })
-                    "Auto enhance", "Cloud space" -> ({ showComing(item.second) })
+                    "AI tools" -> ({ openAiStudio() })
+                    "My media" -> ({ openVideoPicker() })
                     else -> ({ openVideoPicker() })
                 }
                 row.addView(featureTile(item.first, item.second, item.third, action),
@@ -452,7 +453,7 @@ class MainActivity : Activity() {
                     9 -> "Voice-over generation needs a connected text-to-speech provider."
                     10 -> "Advanced audio cleanup needs an audio-processing model."
                     11 -> "Use original or licensed music. Automatic music generation needs a connected provider."
-                    12 -> "Automatic highlight detection and multi-clip assembly are not active yet."
+                    12 -> "Gemini suggests highlight timestamps, hooks and captions; multi-clip joining exports selected clips. Automatic highlight cutting is not available yet."
                     13 -> "Automatic transcription and summarization need an AI service."
                     else -> "Translation and dubbing need speech recognition and text-to-speech services."
                 }
