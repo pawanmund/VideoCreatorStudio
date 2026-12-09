@@ -140,9 +140,9 @@ class MainActivity : Activity() {
             val row = horizontalRow()
             rowItems.forEachIndexed { index, item ->
                 val action: () -> Unit = when (item.second) {
-                    "Photo tools", "Retouch", "AI photo editor", "Remove background" -> { { startActivity(Intent(this, PhotoStudioActivity::class.java)) } }
-                    "Auto captions", "Auto enhance", "AI clipper", "AutoCut", "Post template", "AI generator", "Shoot & record", "Cloud space" -> { { showComing(item.second) } }
-                    else -> { { openVideoPicker() } }
+                    "Photo tools", "Retouch", "AI photo editor", "Remove background" -> ({ startActivity(Intent(this, PhotoStudioActivity::class.java)) })
+                    "Auto captions", "Auto enhance", "AI clipper", "AutoCut", "Post template", "AI generator", "Shoot & record", "Cloud space" -> ({ showComing(item.second) })
+                    else -> ({ openVideoPicker() })
                 }
                 row.addView(featureTile(item.first, item.second, item.third, action),
                     LinearLayout.LayoutParams(0, dp(112), 1f).apply { if (index < 2) marginEnd = dp(8) })
