@@ -438,17 +438,28 @@ class MainActivity : Activity() {
         panel.addView(label("CONTENT STYLE", 12f, 0xFF20D9C2.toInt(), true)); panel.addView(style); panel.addView(gap(10))
         panel.addView(label("RESULT", 12f, 0xFFB8A4FF.toInt(), true)); panel.addView(output)
         val dialog = android.app.AlertDialog.Builder(this).setTitle(title).setView(panel).setNegativeButton("Close", null).create()
-        dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "Generate") { _, _ ->
-            val subject = topic.text.toString().trim()
-            if (subject.isBlank()) Toast.makeText(this, "पहले वीडियो का विषय लिखें।", Toast.LENGTH_SHORT).show()
-            else { output.text = buildCreatorText(mode, subject, style.selectedItem.toString()); output.setTextIsSelectable(true) }
+        dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "Generate", null as android.content.DialogInterface.OnClickListener?)
+        dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Copy", null as android.content.DialogInterface.OnClickListener?)
+        dialog.setOnShowListener {
+            val generateButton = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+            val copyButton = dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
+            generateButton.setTextColor(0xFFFF4FA3.toInt())
+            copyButton.setTextColor(0xFF20D9C2.toInt())
+            generateButton.setOnClickListener {
+                val subject = topic.text.toString().trim()
+                if (subject.isBlank()) {
+                    Toast.makeText(this, "पहले वीडियो का विषय लिखें।", Toast.LENGTH_SHORT).show()
+                } else {
+                    output.text = buildCreatorText(mode, subject, style.selectedItem.toString())
+                    output.setTextIsSelectable(true)
+                }
+            }
+            copyButton.setOnClickListener {
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Creator Studio", output.text.toString()))
+                Toast.makeText(this, "Copied.", Toast.LENGTH_SHORT).show()
+            }
         }
-        dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL, "Copy") { _, _ ->
-            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Creator Studio", output.text.toString()))
-            Toast.makeText(this, "Copied.", Toast.LENGTH_SHORT).show()
-        }
-        dialog.setOnShowListener { dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFFF4FA3.toInt()); dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setTextColor(0xFF20D9C2.toInt()) }
         dialog.show()
     }
 
